@@ -1,4 +1,4 @@
-# Grove project plan
+# Groove project plan
 
 Build an offline, serverless groovebox with the hands-on sequencing, control placement and immediate pad feedback of the Novation Circuit Tracks. [Phase 0](docs/phase-0.md) is the feature and interaction baseline; where it differs from the initial proposal, use the verified behavior there.
 
@@ -15,7 +15,7 @@ Build an offline, serverless groovebox with the hands-on sequencing, control pla
 
 Use an original synth design with two oscillators, analogue-style waves plus wavetables, noise, multimode resonant filters, envelopes, LFOs, modulation routing, glide, mono/poly/legato behavior, drive, and eight assignable macros. Match the hardware’s workflow and broad musical character; exact factory patch or DSP reproduction is not a release criterion. The four drum tracks should cover pitch, decay, grit and filtering with per-step sample changes and automation.
 
-Start with **Foundation** (classic electronic sounds) and a small original prototype kit. The full factory target remains Foundation, **Warehouse** (techno/house), **Drift** (ambient and downtempo), and **Voltage** (breakbeat and bass), each with 64 one-shots, 128 patches, 8 demo projects and 8 loops. Ship sounds created for Grove with documented distribution rights or individually verified CC0 assets. Record asset ID, title, creator, source/version and license in a manifest, and retain evidence of clearance for app bundling, redistribution, modification and commercial musical use. Keep manufacturer photos as outbound references and do not bundle Novation factory content. No sounds are supplied by Phase 0.
+Start with **Foundation** (classic electronic sounds) and a small original prototype kit. The full factory target remains Foundation, **Warehouse** (techno/house), **Drift** (ambient and downtempo), and **Voltage** (breakbeat and bass), each with 64 one-shots, 128 patches, 8 demo projects and 8 loops. Ship sounds created for Groove with documented distribution rights or individually verified CC0 assets. Record asset ID, title, creator, source/version and license in a manifest, and retain evidence of clearance for app bundling, redistribution, modification and commercial musical use. Keep manufacturer photos as outbound references and do not bundle Novation factory content. No sounds are supplied by Phase 0.
 
 ## Architecture and hosting
 
@@ -45,4 +45,4 @@ Initial targets: under 20 ms pad-to-sound where achievable on wired/built-in out
 
 ## Review decisions
 
-Grove is a working name. Review the hardware-first and readout interface directions before Phase 1. The built-in patch editor is the proposed local equivalent of the relevant Components editing workflow; agree its depth before Phase 3. Piano roll, unlimited undo/redo, sample waveform editing, and other DAW-style extensions are not part of this plan. Physical-unit access is still open.
+Review the hardware-first and readout interface directions before Phase 1. The built-in patch editor is the proposed local equivalent of the relevant Components editing workflow; agree its depth before Phase 3. Piano roll, unlimited undo/redo, sample waveform editing, and other DAW-style extensions are not part of this plan. Physical-unit access is still open.

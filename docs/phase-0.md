@@ -9,7 +9,7 @@
 | [Novation product photos](https://novationmusic.com/products/circuit-tracks) | Enclosure, tactile controls and overall proportions |
 | [Annotated top-panel image](https://userguides.novationmusic.com/hc/article_attachments/26207157435282) | Control positions and staggered encoder rows |
 | [Official guide index](https://userguides.novationmusic.com/hc/en-gb/sections/25494476168082-Circuit-Tracks-User-Guide) | Hardware legends, view diagrams and functions |
-| [Grove review board](https://rjdonnison.github.io/circuit-tracks/) | Two original treatments of the same panel, each showing Note, Patterns and Mixer |
+| [Groove review board](https://rjdonnison.github.io/circuit-tracks/) | Two original treatments of the same panel, each showing Note, Patterns and Mixer |
 
 **A · Hardware-first:** Let pads, printed legends and encoders carry the instrument. Recommended baseline for muscle memory.
 
@@ -32,7 +32,7 @@ Implement momentary and latching view behavior where documented. Preserve action
 
 ## Behavior and acceptance map
 
-| Area | Hardware baseline | Grove acceptance |
+| Area | Hardware baseline | Groove acceptance |
 | --- | --- | --- |
 | Synth Note / Expanded / Scales | Note View puts steps on the top two rows and playable notes below; Expanded opens the full grid for notes. Root, scale and octave change the layout. | Enter a chord by step or live, hear polyphony, check scale-root landmarks and octave changes, and see recorded steps while other tracks play. Match fixed/variable velocity workflows; pointer velocity requires a software equivalent where input pressure is unavailable. |
 | Drum Note / Sample views | Four sample tracks; kit auditions, sample assignment and Sample Flip, six microstep positions usable for retriggers. | Make a four-track rhythm, audition and replace sounds, pick a per-step sample, add retriggers and record shaping. |

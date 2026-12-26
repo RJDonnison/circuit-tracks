@@ -1,6 +1,6 @@
-# Grove
+# Groove
 
-Grove is a planned offline, standalone browser groovebox inspired by the Novation Circuit Tracks. It targets desktop and tablets. The current site is a **silent interface reference** for design review.
+Groove is a planned offline, standalone browser groovebox inspired by the Novation Circuit Tracks. It targets desktop and tablets. The current site is a **silent interface reference** for design review.
 
 - [Project plan](PLAN.md)
 - [Phase 0: hardware mapping and browser checks](docs/phase-0.md)
