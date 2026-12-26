@@ -26,6 +26,10 @@ Start with **Foundation** (classic electronic sounds) and a small original proto
 
 ## Roadmap
 
+Review the [dropdown UI prototype](docs/dropdown-ui-plan.md) locally before starting
+the [expanded Groove Learn course](docs/learn-plan.md). Build the course videos
+against the approved interface.
+
 | Phase | Deliverable |
 | --- | --- |
 | 0 · Reference and feasibility | Hardware/user-guide and firmware baseline, control and pad-state map, review concepts, first browser feasibility checks, Pages review deployment |

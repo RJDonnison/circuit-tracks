@@ -11,7 +11,23 @@
     <script src="./groove.js" type="module"></script>
   </head>
   <body>
-    <main class="workspace" inert>
+    <main class="workspace" data-layout="sidebar" inert>
+      <fieldset class="workspace-layout">
+        <legend>Compare workspaces</legend>
+        <label
+          ><input
+            type="radio"
+            name="workspace-layout"
+            value="sidebar"
+            checked
+          /><span>Sidebar</span></label
+        >
+        <label
+          ><input type="radio" name="workspace-layout" value="dock" /><span
+            >Dock</span
+          ></label
+        >
+      </fieldset>
       <header class="session-bar tool-panel">
         <div class="capture">
           <div class="session-actions">
@@ -205,10 +221,49 @@
             </figcaption>
           </figure>
         </div>
-        <aside class="tool-workspace" aria-label="Groove tools" hidden>
+        <aside
+          class="tool-workspace tool-panel"
+          aria-labelledby="workspace-heading"
+        >
+          <h2 id="workspace-heading">Tools</h2>
+          <div class="tool-switcher" role="group" aria-label="Workspace tools">
+            <button
+              type="button"
+              aria-controls="mix-tools"
+              aria-expanded="false"
+            >
+              Mix controls
+            </button>
+            <button
+              type="button"
+              aria-controls="pack-tools"
+              aria-expanded="false"
+            >
+              Sounds
+            </button>
+            <button
+              type="button"
+              aria-controls="project-tools"
+              aria-expanded="false"
+            >
+              Projects
+            </button>
+            <button
+              type="button"
+              aria-controls="help-tools"
+              aria-expanded="false"
+            >
+              Help
+            </button>
+          </div>
           <div class="workspace-tools">
             <div class="tool-panel workspace-close">
-              <button type="button" id="close-tool" aria-label="Close panel">
+              <button
+                type="button"
+                id="close-tool"
+                aria-label="Close panel"
+                hidden
+              >
                 <svg
                   aria-hidden="true"
                   viewBox="0 0 20 20"

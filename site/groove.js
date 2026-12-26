@@ -51,6 +51,12 @@ const toolWorkspace = document.querySelector(".tool-workspace");
 const toolPanels = [
   ...toolWorkspace.querySelectorAll(".workspace-tools > section"),
 ];
+const toolButtons = [
+  ...toolWorkspace.querySelectorAll(".tool-switcher button"),
+];
+const layoutChoices = [
+  ...document.querySelectorAll('[name="workspace-layout"]'),
+];
 const closeToolButton = document.querySelector("#close-tool");
 const viewTool = document.querySelector("#view-tool");
 const soundsTool = document.querySelector("#sounds-tool");
@@ -63,6 +69,7 @@ function syncToolButtons() {
     viewTool,
     soundsTool,
     helpTool,
+    ...toolButtons,
     controls.get("Projects"),
     controls.get("Save"),
   ]) {
@@ -80,11 +87,14 @@ function openTool(id, opener, focus) {
     return;
   }
   activeTool = id;
-  toolOpener = opener;
-  toolWorkspace.hidden = !id;
+  toolOpener =
+    opener ??
+    toolButtons.find((button) => button.getAttribute("aria-controls") === id);
+  closeToolButton.hidden = !id;
   for (const panel of toolPanels) panel.hidden = panel.id !== id;
   syncToolButtons();
-  if (id) (focus ?? document.getElementById(id).querySelector("h2")).focus();
+  if (id && opener)
+    (focus ?? document.getElementById(id).querySelector("h2")).focus();
 }
 
 function closeTool() {
@@ -93,7 +103,21 @@ function closeTool() {
   (opener?.hidden ? controls.get("Mixer") : opener)?.focus();
 }
 
-for (const button of [viewTool, soundsTool, helpTool]) {
+function setLayout(layout) {
+  main.dataset.layout = layout;
+  for (const choice of layoutChoices) choice.checked = choice.value === layout;
+  if (layout === "sidebar" && !activeTool) openTool("mix-tools");
+}
+
+const reviewURL = new URL(location.href);
+for (const choice of layoutChoices) {
+  choice.addEventListener("change", () => {
+    setLayout(choice.value);
+    reviewURL.searchParams.set("layout", choice.value);
+    history.replaceState(history.state, "", reviewURL);
+  });
+}
+for (const button of [viewTool, soundsTool, helpTool, ...toolButtons]) {
   button.addEventListener("click", () => {
     openTool(button.getAttribute("aria-controls"), button);
   });
@@ -101,6 +125,7 @@ for (const button of [viewTool, soundsTool, helpTool]) {
 closeToolButton.addEventListener("click", closeTool);
 toolWorkspace.addEventListener("keydown", (event) => {
   if (
+    activeTool &&
     event.key === "Escape" &&
     !event.defaultPrevented &&
     !event.target.closest("select, video, input[type=file]")
@@ -2005,6 +2030,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) flushRecovery();
 });
 window.addEventListener("pagehide", flushRecovery);
+setLayout(reviewURL.searchParams.get("layout") === "dock" ? "dock" : "sidebar");
 const recoveryReady = readProject("recovery")
   .then(pendingRecovery, (error) => {
     const pending = pendingRecovery();
