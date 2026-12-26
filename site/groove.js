@@ -1716,6 +1716,13 @@ document.addEventListener(
     for (const [pointer, heldControl] of controlHolds)
       if (pointer !== event.pointerId && heldControl.chord)
         heldControl.activate();
+    if (event.isPrimary || event.pointerType !== "touch") return;
+    const button = event.target.closest(".instrument .key:enabled");
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    commitPending();
+    button.click();
   },
   true,
 );
@@ -1777,6 +1784,11 @@ for (let index = 0; index < 32; index++) {
     if (event.button !== 0) return;
     commitPending();
     if (pad.dataset.direct) return pressPad(index);
+    if (!event.isPrimary && event.pointerType === "touch") {
+      event.preventDefault();
+      pad.click();
+      return;
+    }
     const target = holdTarget(index);
     if (!target) return;
     if (held) {
@@ -1941,7 +1953,8 @@ document.addEventListener("keydown", (event) => {
     mode === "Expanded" && track >= 4 ? (note < 4 ? note + 28 : -1) : note + 16;
   if (
     note >= 0 &&
-    pads[playable]?.dataset.direct &&
+    pads[playable] &&
+    !pads[playable].disabled &&
     (mode === "Note" || mode === "Expanded")
   ) {
     run(() => pressPad(playable));
