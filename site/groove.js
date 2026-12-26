@@ -3,7 +3,9 @@ import {
   newSession,
   noteAt,
   noteName,
-  toggleStep,
+  emptyStep,
+  newPattern,
+  directions,
   tracks,
   Transport,
 } from "./sequencer.js";
@@ -27,7 +29,26 @@ const modes = {
   Note: "Steps above, playable notes or drums below.",
   Mixer: "Tap a track pad to mute or unmute it.",
   Scales: "Choose a scale for the note pads.",
+  Expanded: "All pads play notes. Press Shift and Note to return.",
+  Patterns:
+    "Select a pattern. With Shift lit, select an endpoint to chain from the selected pattern.",
+  "Pattern settings":
+    "Choose a start and end step. The lower rows set direction and sync rate.",
+  Velocity: "Pick a step in the top rows, then set its velocity.",
+  Gate: "Pick a step above, then set note length or a tie below.",
+  Microstep:
+    "Pick a step above. Set one of six offsets or a drum retrigger below.",
+  Probability: "Pick a step above, then set its chance of playing.",
 };
+const stepModes = new Set([
+  "Note",
+  "Velocity",
+  "Gate",
+  "Microstep",
+  "Probability",
+  "Pattern settings",
+]);
+const rates = ["¼", "¼T", "⅛", "⅛T", "1/16", "1/16T", "1/32", "1/64"];
 const scales = {
   Minor: [0, 2, 3, 5, 7, 8, 10],
   Major: [0, 2, 4, 5, 7, 9, 11],
@@ -38,8 +59,20 @@ let mode = "Note";
 let track = 0;
 let octave = -1;
 let scaleName = "Minor";
-let cursor = -1;
+let cursor = null;
 let recording = false;
+let quantized = true;
+let shifted = false;
+let fixed = false;
+let viewLock = false;
+let stepPage = 0;
+let patternPage = 0;
+let selectedStep = 0;
+let slots = Array(8).fill(0);
+let copying = false;
+let clearing = false;
+let startPoint = null;
+let transportRevision = 0;
 let starting = false;
 let audio;
 let transport;
@@ -54,19 +87,35 @@ function report(message) {
 async function enableAudio() {
   if (!audio) {
     audio = new GrooveAudio(new AudioContext({ latencyHint: "interactive" }));
-    transport = new Transport(audio, (step, time, duration) => {
-      parts.forEach((part, index) => {
-        if (!part.muted)
+    transport = new Transport(
+      audio,
+      parts,
+      (index, step, time, duration, tieLength) => {
+        const part = parts[index];
+        if (
+          part.muted ||
+          !step.notes.length ||
+          Math.random() >= step.probability
+        )
+          return;
+        const settings = part.settings.map(
+          (value, macro) => step.macros[macro] ?? value,
+        );
+        const start = time + (duration * step.micro) / 6;
+        const repeats = index < 4 ? 1 : step.retrigger;
+        for (let repeat = 0; repeat < repeats; repeat++) {
           audio.trigger(
             index,
-            part.steps[step],
-            time,
-            duration * 0.77,
-            part.settings,
+            step.notes,
+            start + ((time + duration - start) * repeat) / repeats,
+            duration * (step.gate + tieLength),
+            settings,
             true,
+            step.velocity,
           );
-      });
-    });
+        }
+      },
+    );
     applyMaster();
   }
   await audio.resume();
@@ -83,7 +132,7 @@ async function play() {
   if (starting) return;
   if (transport?.timer) {
     transport.stop();
-    cursor = -1;
+    cursor = null;
     render();
     report("Stopped.");
     return;
@@ -105,23 +154,46 @@ async function play() {
 
 function follow() {
   if (!transport?.timer) return;
-  const next = transport.cursor();
-  if (next !== undefined && next !== cursor) {
-    if (mode === "Note" && cursor >= 0)
-      pads[cursor].classList.remove("cursor", "recording");
+  const next = transport.cursor(track);
+  if (next !== cursor) {
+    const previous = cursorPad();
     cursor = next;
-    if (mode === "Note")
-      pads[cursor].classList.add("cursor", ...(recording ? ["recording"] : []));
+    const current = cursorPad();
+    pads[previous]?.classList.remove("cursor", "recording");
+    pads[current]?.classList.add("cursor", ...(recording ? ["recording"] : []));
+  }
+  if (transportRevision !== transport.revision) {
+    transportRevision = transport.revision;
+    if (mode === "Patterns") render();
   }
   requestAnimationFrame(follow);
+}
+
+function cursorPad() {
+  if (!stepModes.has(mode) || !cursor || cursor.slot !== slots[track])
+    return -1;
+  const pad = cursor.index - stepPage * 16;
+  return pad >= 0 && pad < 16 ? pad : -1;
+}
+
+function pattern() {
+  return parts[track].patterns[slots[track]];
 }
 
 async function audition(index, note) {
   const part = parts[index];
   part.note = note;
-  if (recording && cursor >= 0) {
-    const notes = part.steps[cursor];
-    if (!notes.includes(note)) part.steps[cursor] = [...notes, note].slice(-6);
+  const position =
+    recording &&
+    (transport?.timer
+      ? transport.recordingPosition(index, quantized)
+      : { slot: slots[index], index: selectedStep, micro: 0 });
+  if (position) {
+    const step = part.patterns[position.slot].steps[position.index];
+    if (!step.notes.includes(note))
+      step.notes = [...step.notes, note].slice(-6);
+    step.micro = position.micro;
+    if (fixed) step.velocity = 1;
     render();
   }
   try {
@@ -141,13 +213,50 @@ async function audition(index, note) {
 
 function chooseMode(next) {
   mode = next;
+  startPoint = null;
   render();
   report(modes[mode]);
 }
 
 function changeTrack(index) {
   track = index;
+  if (mode === "Expanded" && index >= 4) chooseMode("Note");
+  cursor = transport?.cursor(track) ?? null;
+  if (!viewLock) {
+    selectedStep = 0;
+    stepPage = 0;
+  }
   render();
+}
+
+function selectPattern(index) {
+  const target = index % 8;
+  const slot = patternPage * 4 + Math.floor(index / 8);
+  const part = parts[target];
+  if (clearing) {
+    part.patterns[slot] = newPattern();
+    clearing = false;
+    report(`${tracks[target]} pattern ${slot + 1} cleared.`);
+  } else if (copying) {
+    part.patterns[slot] = structuredClone(pattern());
+    copying = false;
+    report(`Copied to ${tracks[target]} pattern ${slot + 1}.`);
+  } else {
+    const anchor = slots[target];
+    const chain = shifted
+      ? Array.from(
+          { length: Math.abs(slot - anchor) + 1 },
+          (_, offset) => Math.min(anchor, slot) + offset,
+        )
+      : [slot];
+    if (transport?.timer) part.queued = chain;
+    else part.chain = chain;
+    report(
+      `${tracks[target]} · ${chain.map((value) => value + 1).join(" → ")}${transport?.timer ? " queued" : ""}`,
+    );
+  }
+  slots[target] = slot;
+  changeTrack(target);
 }
 
 function pressPad(index) {
@@ -157,11 +266,55 @@ function pressPad(index) {
   } else if (mode === "Scales" && index < Object.keys(scales).length) {
     scaleName = Object.keys(scales)[index];
     render();
+  } else if (mode === "Patterns") {
+    selectPattern(index);
+  } else if (mode === "Expanded" && track < 4) {
+    void audition(track, noteAt(index, octave, scales[scaleName]));
+  } else if (stepModes.has(mode) && index < 16) {
+    const stepIndex = index + stepPage * 16;
+    const current = pattern();
+    const step = current.steps[stepIndex];
+    if (clearing) {
+      current.steps[stepIndex] = emptyStep();
+      clearing = false;
+    } else if (copying) {
+      current.steps[stepIndex] = structuredClone(current.steps[selectedStep]);
+      copying = false;
+    } else if (mode === "Pattern settings") {
+      if (startPoint === null) {
+        startPoint = stepIndex;
+        report(`Start marker ${stepIndex + 1}. Choose the other end.`);
+      } else {
+        current.start = Math.min(startPoint, stepIndex);
+        current.end = Math.max(startPoint, stepIndex);
+        startPoint = null;
+        report(`Pattern range: ${current.start + 1}–${current.end + 1}.`);
+      }
+    } else if (mode === "Note" && !recording && !shifted) {
+      step.notes = step.notes.length ? [] : [track < 4 ? parts[track].note : 0];
+    }
+    selectedStep = stepIndex;
+    render();
+  } else if (stepModes.has(mode) && mode !== "Note") {
+    const step = pattern().steps[selectedStep];
+    const value = index - 16;
+    if (mode === "Pattern settings") {
+      if (value < 4) pattern().direction = value;
+      if (value >= 8) pattern().rate = value - 8;
+    }
+    if (mode === "Velocity") step.velocity = (value + 1) / 16;
+    if (mode === "Probability") step.probability = (value + 1) / 16;
+    if (mode === "Gate") {
+      if (value === 15) step.tie = !step.tie;
+      else step.gate = (value + 1) / 8;
+    }
+    if (mode === "Microstep") {
+      if (value < 6) step.micro = value;
+      if (value >= 8 && track >= 4) step.retrigger = value - 7;
+    }
+    render();
   } else if (mode === "Note") {
-    if (index < 16) {
-      toggleStep(parts[track], index, track < 4 ? parts[track].note : 0);
-      render();
-    } else if (track < 4) {
+    if (track < 4) {
       void audition(track, noteAt(index - 16, octave, scales[scaleName]));
     } else if (index < 20) {
       changeTrack(index - 12);
@@ -175,11 +328,20 @@ function control(container, name, label, action, secondary = "") {
   button.type = "button";
   button.className = "key";
   button.textContent = label;
-  button.setAttribute("aria-label", name);
+  if (name !== label && !secondary) button.setAttribute("aria-label", name);
   if (secondary) {
     const sub = document.createElement("small");
     sub.textContent = secondary;
+    sub.setAttribute("aria-hidden", "true");
     button.append(sub);
+  }
+  if (secondary) {
+    button.setAttribute(
+      "aria-label",
+      /^[a-z]/i.test(label)
+        ? `${label} ${secondary}${name === label ? "" : ` · ${name}`}`
+        : `${name} · ${secondary}`,
+    );
   }
   button.disabled = !action;
   if (action) button.addEventListener("click", action);
@@ -217,7 +379,19 @@ for (const [index, label] of [
     const value = Number(input.value);
     if (index === 0) volume = value;
     else if (index === 9) filter = value;
-    else parts[track].settings[index - 1] = value;
+    else {
+      const position =
+        recording && transport?.timer
+          ? transport.recordingPosition(track, quantized)
+          : null;
+      if (position)
+        parts[track].patterns[position.slot].steps[position.index].macros[
+          index - 1
+        ] = value;
+      else if (shifted || recording)
+        pattern().steps[selectedStep].macros[index - 1] = value;
+      else parts[track].settings[index - 1] = value;
+    }
     dial.style.rotate = `${value * 270 - 135}deg`;
     applyMaster();
   });
@@ -235,36 +409,136 @@ control(utility, "Octave up", "▲", () => {
   octave = Math.min(2, octave + 1);
   render();
 });
-control(utility, "Step page", "1–16");
+control(utility, "Step page 1–16", "1–16", () => {
+  if (mode === "Patterns") patternPage = 1 - patternPage;
+  else {
+    stepPage = 1 - stepPage;
+    selectedStep = stepPage * 16 + (selectedStep % 16);
+  }
+  render();
+});
 const tempoButton = control(utility, "Tempo", "Tempo", () => {
   const field = document.querySelector(".tempo-field");
   field.hidden = !field.hidden;
   if (!field.hidden) document.querySelector("#tempo").focus();
 });
-control(utility, "Clear track steps", "Clear", () => {
-  parts[track].steps.forEach((_, index, steps) => {
-    steps[index] = [];
-  });
+control(utility, "Clear", "Clear", () => {
+  clearing = !clearing;
+  copying = false;
   render();
-  report(`${tracks[track]} cleared.`);
+  report(clearing ? "Pick a step or pattern to clear." : "Clear cancelled.");
 });
-control(utility, "Duplicate", "Duplicate", null, "Mutate");
+control(
+  utility,
+  "Duplicate",
+  "Duplicate",
+  () => {
+    if (shifted) {
+      const steps = pattern().steps;
+      const start = pattern().start;
+      const count = pattern().end - start + 1;
+      const left = start + Math.floor(Math.random() * count);
+      const right = start + ((left - start + 1) % count);
+      [steps[left], steps[right]] = [steps[right], steps[left]];
+      report("Mutated the active pattern.");
+    } else {
+      copying = !copying;
+      clearing = false;
+      report(
+        copying
+          ? "Choose a destination step or pattern."
+          : "Duplicate cancelled.",
+      );
+    }
+    render();
+  },
+  "Mutate",
+);
 control(utility, "Save", "Save", null, "Setup");
 control(utility, "Projects", "Projects", null, "Packs");
-control(utility, "Shift", "Shift");
+control(utility, "Shift", "Shift", () => {
+  shifted = !shifted;
+  render();
+  report(
+    shifted
+      ? "Shift on. Secondary panel functions are available."
+      : "Shift off.",
+  );
+});
 
 control(".left-rail", "Preset", "Preset");
-control(".left-rail", "Note", "Note", () => chooseMode("Note"), "Expand");
-control(".left-rail", "Velocity", "Velocity");
-control(".left-rail", "Gate", "Gate", null, "Micro Step");
-control(".left-rail", "Pattern settings", "Pattern", null, "Probability");
-control(".right-rail", "Patterns", "Patterns", null, "View Lock");
+control(
+  ".left-rail",
+  "Note",
+  "Note",
+  () =>
+    chooseMode(
+      shifted && track < 4 && mode !== "Expanded" ? "Expanded" : "Note",
+    ),
+  "Expand",
+);
+control(
+  ".left-rail",
+  "Velocity",
+  "Velocity",
+  () => {
+    if (shifted) {
+      fixed = !fixed;
+      report(fixed ? "Fixed velocity on." : "Fixed velocity off.");
+    } else chooseMode("Velocity");
+  },
+  "Fixed",
+);
+control(
+  ".left-rail",
+  "Gate",
+  "Gate",
+  () => chooseMode(shifted ? "Microstep" : "Gate"),
+  "Micro Step",
+);
+control(
+  ".left-rail",
+  "Pattern settings",
+  "Pattern",
+  () => chooseMode(shifted ? "Probability" : "Pattern settings"),
+  "Probability",
+);
+control(
+  ".right-rail",
+  "Patterns",
+  "Patterns",
+  () => {
+    if (shifted) {
+      viewLock = !viewLock;
+      report(viewLock ? "View lock on." : "View lock off.");
+    } else chooseMode("Patterns");
+  },
+  "View Lock",
+);
 control(".right-rail", "Mixer", "Mixer", () => chooseMode("Mixer"));
 control(".right-rail", "Effects", "FX", null, "Side Chain");
-control(".right-rail", "Record", "●", () => {
-  recording = !recording;
-  render();
-}).classList.add("record");
+control(
+  ".right-rail",
+  "Record",
+  "●",
+  () => {
+    if (shifted) {
+      quantized = !quantized;
+      report(
+        quantized ? "Record quantization on." : "Record quantization off.",
+      );
+    } else {
+      recording = !recording;
+      report(
+        recording
+          ? "Record armed. Select a step or play the pads during playback."
+          : "Record off.",
+      );
+    }
+    render();
+  },
+  "Quantise",
+).classList.add("record");
 control(".right-rail", "Play", "▶", play).classList.add("play");
 tracks.forEach((label, index) =>
   control(".tracks", label, label, () => changeTrack(index)),
@@ -309,31 +583,84 @@ function setActive(name, active) {
 
 function render() {
   const part = parts[track];
+  const current = pattern();
+  const step = current.steps[selectedStep];
   const playing = Boolean(transport?.timer);
-  for (const name of Object.keys(modes)) setActive(name, mode === name);
+  setActive("Note", mode === "Note" || mode === "Expanded");
+  setActive("Mixer", mode === "Mixer");
+  setActive("Scales", mode === "Scales");
+  setActive("Velocity", mode === "Velocity" || fixed);
+  setActive("Gate", mode === "Gate" || mode === "Microstep");
+  setActive(
+    "Pattern settings",
+    mode === "Pattern settings" || mode === "Probability",
+  );
+  setActive("Patterns", mode === "Patterns" || viewLock);
   setActive("Play", playing);
   setActive("Record", recording);
+  setActive("Shift", shifted);
+  setActive("Clear", clearing);
+  setActive("Duplicate", copying);
+  const pageLabel =
+    mode === "Patterns"
+      ? patternPage
+        ? "5–8"
+        : "1–4"
+      : stepPage
+        ? "17–32"
+        : "1–16";
+  const page = controls.get("Step page 1–16");
+  page.textContent = pageLabel;
+  page.setAttribute(
+    "aria-label",
+    `${pageLabel} · ${mode === "Patterns" ? "Pattern bank" : "Step page"}`,
+  );
   tracks.forEach((name, index) => setActive(name, index === track));
+  const context =
+    mode === "Scales"
+      ? scaleName
+      : mode === "Patterns"
+        ? `Patterns ${pageLabel}`
+        : stepModes.has(mode) && mode !== "Note"
+          ? `${mode} ${selectedStep + 1}`
+          : mode;
   document.querySelector("#readout-view").textContent =
-    `${tracks[track]} / ${mode === "Scales" ? scaleName : mode}`;
+    `${tracks[track]} / ${context} · P${slots[track] + 1}`;
   encoders.forEach(({ dial, input }, index) => {
     const value =
       index === 0
         ? volume
         : index === 9
           ? filter
-          : (part.settings[index - 1] ?? 0);
+          : ((shifted || recording ? step.macros[index - 1] : undefined) ??
+            part.settings[index - 1] ??
+            0);
     input.value = value;
     dial.style.rotate = `${value * 270 - 135}deg`;
   });
   for (let index = 0; index < 32; index++) {
     const pad = pads[index];
-    if (mode === "Mixer" && index < 8) {
+    if (mode === "Patterns") {
+      const lane = index % 8;
+      const slot = patternPage * 4 + Math.floor(index / 8);
+      const row = parts[lane];
+      const label = `${shortTrack(lane)}·${slot + 1}`;
+      const active = row.chain.includes(slot);
+      const queued = row.queued?.includes(slot);
+      pad.style.setProperty("--track", colors[lane]);
+      paintPad(
+        index,
+        label,
+        `${label} · ${tracks[lane]} pattern ${slot + 1}`,
+        `track${active ? " selected" : ""}${queued ? " scene queued" : ""}${slots[lane] === slot ? " edit-step" : ""}`,
+        { pressed: active },
+      );
+    } else if (mode === "Mixer" && index < 8) {
       pad.style.setProperty("--track", colors[index]);
       paintPad(
         index,
         shortTrack(index),
-        `Mute ${tracks[index]}`,
+        `${shortTrack(index)} · Mute ${tracks[index]}`,
         `track ${parts[index].muted ? "" : "selected"}`,
         { pressed: parts[index].muted },
       );
@@ -346,19 +673,31 @@ function render() {
         `scene ${scaleName === name ? "selected" : ""}`,
         { pressed: scaleName === name },
       );
-    } else if (mode === "Note" && index < 16) {
-      const hit = part.steps[index].length > 0;
+    } else if (stepModes.has(mode) && index < 16) {
+      const stepIndex = index + stepPage * 16;
+      const hit = current.steps[stepIndex].notes.length > 0;
       const playhead =
-        cursor === index ? ` cursor${recording ? " recording" : ""}` : "";
+        cursorPad() === index ? ` cursor${recording ? " recording" : ""}` : "";
+      const selected =
+        startPoint === stepIndex ||
+        (selectedStep === stepIndex &&
+          (mode !== "Note" || shifted || recording));
+      const outside = stepIndex < current.start || stepIndex > current.end;
       paintPad(
         index,
-        index + 1,
-        `Step ${index + 1}`,
-        `step${hit ? " hit" : ""}${playhead}`,
-        { pressed: hit },
+        stepIndex + 1,
+        `Step ${stepIndex + 1}`,
+        `step${outside ? " outside" : ""}${hit ? " hit" : ""}${selected ? " edit-step" : ""}${playhead}`,
+        { pressed: mode === "Note" && !recording && !shifted ? hit : selected },
       );
-    } else if (mode === "Note" && track < 4) {
-      const note = noteAt(index - 16, octave, scales[scaleName]);
+    } else if (stepModes.has(mode) && mode !== "Note") {
+      paintStepValue(index, step, current);
+    } else if ((mode === "Note" || mode === "Expanded") && track < 4) {
+      const note = noteAt(
+        mode === "Expanded" ? index : index - 16,
+        octave,
+        scales[scaleName],
+      );
       paintPad(
         index,
         noteName(note),
@@ -380,6 +719,40 @@ function render() {
       paintPad(index, "", "Unused pad", "dim", { disabled: true });
     }
   }
+}
+
+function paintStepValue(index, step, current) {
+  const value = index - 16;
+  let label = "";
+  let selected = false;
+  if (mode === "Velocity" || mode === "Probability") {
+    label = `${Math.round(((value + 1) * 100) / 16)}%`;
+    selected =
+      (mode === "Velocity" ? step.velocity : step.probability) ===
+      (value + 1) / 16;
+  } else if (mode === "Gate") {
+    label = value === 15 ? "Tie" : `${(value + 1) / 8}`;
+    selected = value === 15 ? step.tie : step.gate === (value + 1) / 8;
+  } else if (mode === "Microstep" && value < 6) {
+    label = `+${value}/6`;
+    selected = step.micro === value;
+  } else if (mode === "Microstep" && track >= 4 && value >= 8) {
+    label = `${value - 7}×`;
+    selected = step.retrigger === value - 7;
+  } else if (mode === "Pattern settings" && value < 4) {
+    label = directions[value];
+    selected = current.direction === value;
+  } else if (mode === "Pattern settings" && value >= 8) {
+    label = rates[value - 8];
+    selected = current.rate === value - 8;
+  }
+  paintPad(
+    index,
+    label,
+    label || "Unused pad",
+    label ? `scene${selected ? " selected" : ""}` : "dim",
+    { pressed: label ? selected : undefined, disabled: !label },
+  );
 }
 
 function shortTrack(index) {

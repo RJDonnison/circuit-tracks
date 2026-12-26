@@ -51,7 +51,7 @@ export class GrooveAudio {
     if (this.context.state !== "running") await this.context.resume();
   }
 
-  trigger(track, notes, time, gate, settings, fromTransport) {
+  trigger(track, notes, time, gate, settings, fromTransport, velocity = 1) {
     const context = this.context;
     for (const note of notes.slice(0, 6)) {
       const level = context.createGain();
@@ -71,7 +71,7 @@ export class GrooveAudio {
           (voice.buffer.duration * (0.28 + settings[2])) /
             voice.playbackRate.value,
         );
-        level.gain.setValueAtTime(0.51, time);
+        level.gain.setValueAtTime(0.51 * velocity, time);
         level.gain.setTargetAtTime(0, time + length * 0.8, length * 0.04);
         voice.start(time);
         voice.stop(time + length);
@@ -84,7 +84,7 @@ export class GrooveAudio {
         const attack = Math.min(gate / 2, 0.004 + settings[2] * 0.06);
         const release = 0.03 + settings[3] * 0.22;
         level.gain.setValueAtTime(0, time);
-        level.gain.linearRampToValueAtTime(0.13, time + attack);
+        level.gain.linearRampToValueAtTime(0.13 * velocity, time + attack);
         level.gain.setTargetAtTime(0, time + gate, release / 4);
         voice.start(time);
         voice.stop(time + gate + release * 2);

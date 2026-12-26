@@ -1,4 +1,4 @@
-name: Deploy review site
+name: Deploy Groove to GitHub Pages
 
 on:
   push:

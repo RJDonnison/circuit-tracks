@@ -9,24 +9,53 @@ export const tracks = [
   "Drum 4",
 ];
 export const scale = [0, 2, 3, 5, 7, 8, 10];
+export const rates = [4, 8 / 3, 2, 4 / 3, 1, 2 / 3, 1 / 2, 1 / 4];
+export const directions = ["Forward", "Reverse", "Bounce", "Random"];
+
+export function emptyStep() {
+  return {
+    notes: [],
+    velocity: 1,
+    gate: 0.77,
+    micro: 0,
+    probability: 1,
+    tie: false,
+    retrigger: 1,
+    macros: {},
+  };
+}
+
+export function newPattern() {
+  return {
+    steps: Array.from({ length: 32 }, emptyStep),
+    start: 0,
+    end: 15,
+    rate: 4,
+    direction: 0,
+  };
+}
 
 export function newSession() {
   const parts = tracks.map((_, index) => ({
-    steps: Array.from({ length: 16 }, () => []),
+    patterns: Array.from({ length: 8 }, newPattern),
+    chain: [0],
+    queued: null,
     settings: [index >= 4 ? 0.5 : 0.35, 0.5, 0.8, 0.33, 0.88, 0.04],
     muted: false,
     note: index ? 60 : 48,
   }));
-  for (const step of [0, 4, 8, 12]) parts[4].steps[step] = [0];
-  for (const step of [4, 12]) parts[5].steps[step] = [0];
-  for (const step of [2, 6, 10, 14]) parts[6].steps[step] = [0];
+  for (const step of [0, 4, 8, 12])
+    parts[4].patterns[0].steps[step].notes = [0];
+  for (const step of [4, 12]) parts[5].patterns[0].steps[step].notes = [0];
+  for (const step of [2, 6, 10, 14])
+    parts[6].patterns[0].steps[step].notes = [0];
   for (const [step, pitch] of [
     [0, 48],
     [3, 48],
     [8, 55],
     [11, 51],
   ])
-    parts[0].steps[step] = [pitch];
+    parts[0].patterns[0].steps[step].notes = [pitch];
   parts[0].settings[2] = 0.08;
   return parts;
 }
@@ -44,23 +73,53 @@ export function noteName(note) {
   return `${["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"][note % 12]}${Math.floor(note / 12) - 1}`;
 }
 
-export function toggleStep(part, step, fallback) {
-  part.steps[step] = part.steps[step].length ? [] : [fallback];
+export function patternOrder(pattern, random = Math.random) {
+  const steps = Array.from(
+    { length: pattern.end - pattern.start + 1 },
+    (_, index) => pattern.start + index,
+  );
+  if (pattern.direction === 1) return steps.reverse();
+  if (pattern.direction === 2)
+    return steps.concat(steps.slice(1, -1).reverse());
+  if (pattern.direction === 3)
+    return steps.map(() => pattern.start + Math.floor(random() * steps.length));
+  return steps;
+}
+
+export function playbackStep(pattern, order, position) {
+  const step = pattern.steps[order[position]];
+  let tieLength = 0;
+  if (step.tie && step.notes.length) {
+    for (let next = position + 1; next < order.length; next++) {
+      const following = pattern.steps[order[next]];
+      if (following.notes.length) break;
+      tieLength++;
+      if (!following.tie) break;
+    }
+  }
+  return { step, tieLength };
 }
 
 export class Transport {
-  constructor(audio, playStep) {
+  constructor(audio, parts, playStep) {
     this.audio = audio;
+    this.parts = parts;
     this.playStep = playStep;
     this.bpm = 124;
-    this.step = 0;
-    this.frames = [];
+    this.lanes = [];
     this.timer = null;
+    this.revision = 0;
   }
 
   start() {
-    this.step = 0;
-    this.nextTime = this.audio.context.currentTime + 0.035;
+    this.lanes = this.parts.map(() => ({
+      nextTime: this.audio.context.currentTime + 0.035,
+      patternIndex: 0,
+      position: 0,
+      order: [],
+      frames: [],
+      current: null,
+    }));
     this.timer = setInterval(() => this.schedule(), 20);
     this.schedule();
   }
@@ -68,27 +127,81 @@ export class Transport {
   stop() {
     clearInterval(this.timer);
     this.timer = null;
-    this.frames = [];
+    this.lanes = [];
     this.audio.silenceTransport();
+    for (const part of this.parts) {
+      if (part.queued) part.chain = part.queued;
+      part.queued = null;
+    }
   }
 
   schedule() {
     const now = this.audio.context.currentTime;
-    const length = 15 / this.bpm;
-    if (this.nextTime < now) this.nextTime = now + 0.012;
-    while (this.nextTime < now + 0.065) {
-      this.playStep(this.step, this.nextTime, length);
-      this.frames.push({ step: this.step, time: this.nextTime });
-      if (this.frames.length > 12) this.frames.shift();
-      this.step = (this.step + 1) % 16;
-      this.nextTime += length;
+    for (const [track, lane] of this.lanes.entries()) {
+      const part = this.parts[track];
+      if (lane.nextTime < now) lane.nextTime = now + 0.012;
+      while (lane.nextTime < now + 0.065) {
+        if (lane.position >= lane.order.length) {
+          if (part.queued) {
+            part.chain = part.queued;
+            part.queued = null;
+            lane.patternIndex = 0;
+            this.revision++;
+          } else if (lane.order.length) {
+            lane.patternIndex = (lane.patternIndex + 1) % part.chain.length;
+          }
+          lane.position = 0;
+          lane.order = patternOrder(
+            part.patterns[part.chain[lane.patternIndex]],
+          );
+        }
+        const slot = part.chain[lane.patternIndex];
+        const pattern = part.patterns[slot];
+        const index = lane.order[lane.position];
+        const duration = (15 / this.bpm) * rates[pattern.rate];
+        const { step, tieLength } = playbackStep(
+          pattern,
+          lane.order,
+          lane.position,
+        );
+        this.playStep(track, step, lane.nextTime, duration, tieLength);
+        lane.frames.push({ index, slot, time: lane.nextTime, duration });
+        if (lane.frames.length > 16) lane.frames.shift();
+        lane.position++;
+        lane.nextTime += duration;
+      }
     }
   }
 
-  cursor() {
-    let current;
-    while (this.frames[0]?.time <= this.audio.context.currentTime)
-      current = this.frames.shift().step;
-    return current;
+  cursor(track) {
+    const lane = this.lanes[track];
+    if (!lane) return null;
+    const now = this.audio.context.currentTime;
+    while (lane.frames[0]?.time <= now) lane.current = lane.frames.shift();
+    return lane.current;
+  }
+
+  recordingPosition(track, quantized) {
+    const frame = this.cursor(track);
+    const lane = this.lanes[track];
+    if (!frame || !lane) return null;
+    const elapsed = Math.max(0, this.audio.context.currentTime - frame.time);
+    if (quantized && elapsed >= frame.duration / 2) {
+      const next = lane.frames[0];
+      if (next) return { ...next, micro: 0 };
+      const part = this.parts[track];
+      if (lane.position < lane.order.length)
+        return { slot: frame.slot, index: lane.order[lane.position], micro: 0 };
+      const slot =
+        part.queued?.[0] ??
+        part.chain[(lane.patternIndex + 1) % part.chain.length];
+      return { slot, index: patternOrder(part.patterns[slot])[0], micro: 0 };
+    }
+    return {
+      ...frame,
+      micro: quantized
+        ? 0
+        : Math.min(5, Math.floor((elapsed / frame.duration) * 6)),
+    };
   }
 }
