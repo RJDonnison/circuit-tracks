@@ -1,234 +1,592 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <link rel="manifest" href="./manifest.webmanifest">
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#151613">
-  <title>Groove</title>
-  <link rel="icon" href="./groove.svg" type="image/svg+xml" sizes="any">
-  <link rel="stylesheet" href="./review.css">
-  <script src="./groove.js" type="module"></script>
-</head>
-<body>
-  <main inert>
-    <section id="exercise" class="sound-tools exercise" aria-labelledby="exercise-title" hidden>
-      <h2 id="exercise-title" tabindex="-1"></h2>
-      <p id="exercise-task"></p>
-      <p><strong>On Circuit Tracks:</strong> <span id="exercise-hardware"></span></p>
-      <p id="exercise-status" role="status"></p>
-      <button type="button" id="exercise-next" disabled>Next exercise</button>
-      <button type="button" id="exercise-exit">Return to my project</button>
-    </section>
-    <figure>
-      <div class="instrument" data-direction="readout">
-        <div class="nameplate">
-          <h1 class="wordmark">groove<span>.</span></h1>
-          <span class="plate-label">Performance sequencer</span>
-          <div class="readout">
-            <span><span id="bpm">124</span> <small>BPM</small></span>
-            <span id="readout-view">Synth 1 / Note</span>
-          </div>
-        </div>
-        <div class="encoders" role="group" aria-label="Sound controls"></div>
-        <div class="utility" role="group" aria-label="Utilities"></div>
-        <div class="panel">
-          <div class="left-rail" role="group" aria-label="Editing"></div>
-          <div class="center">
-            <div class="tracks" role="group" aria-label="Tracks"></div>
-            <div class="pads" role="grid" aria-label="Performance pads" aria-describedby="pad-keys"></div>
-          </div>
-          <div class="right-rail" role="group" aria-label="Performance"></div>
-        </div>
-      </div>
-      <div class="tempo-field" id="tempo-field" role="group" aria-label="Tempo and swing" hidden>
-        <label>Tempo <input id="tempo" type="number" min="40" max="240" value="124"> BPM</label>
-        <label>Swing <input id="swing" type="number" min="20" max="80" value="50"> %</label>
-      </div>
-      <figcaption>
-        <button type="button" id="chain-scenes" aria-pressed="false" hidden>Chain scenes</button>
-        <span id="view-description" role="status">Press Play to hear the starter beat, or tap a pad to play.</span>
-        <details class="tool-panel control-help">
-          <summary>Keyboard &amp; dial controls</summary>
-          <div class="tool-body">
-            <label><input id="performance-shortcuts" type="checkbox" checked> Enable performance shortcuts</label>
-            <dl class="shortcut-list">
-              <dt>Transport &amp; tracks</dt>
-              <dd><kbd>Space</kbd> plays or stops from the pads or page background. <kbd>P</kbd> also toggles playback, <kbd>R</kbd> arms recording, and <kbd>1</kbd>–<kbd>8</kbd> select tracks from left to right.</dd>
-              <dt>Play notes</dt>
-              <dd>In Note or Expanded Note, use <kbd>A S D F G H J K</kbd> and <kbd>Z X C V B N M ,</kbd> for the first two playable rows. On a drum track, use <kbd>A S D F</kbd>. No pad focus needed.</dd>
-              <dt>Navigate without shortcuts</dt>
-              <dd>Arrow keys still move between focused pads; <kbd>Enter</kbd> triggers a pad. With shortcuts off, <kbd>Space</kbd> also triggers the focused pad. Forms and video keep their normal keys.</dd>
-              <dt>Adjust a dial</dt>
-              <dd>Drag up or down, or tap the top or bottom to nudge. With a dial focused, use the arrow keys or <kbd>Home</kbd> and <kbd>End</kbd>. The master Filter is off at the centre; left cuts highs and right cuts lows.</dd>
-              <dt>Tempo, swing and click</dt>
-              <dd>Press Tempo for BPM and swing. With Shift lit, tap Tempo at least three times to set the BPM, or press Clear to toggle the metronome.</dd>
-            </dl>
-          </div>
-        </details>
-        <p id="pad-keys" hidden>Use arrow keys to move and Enter to trigger a pad. See Keyboard &amp; dial controls for performance shortcuts.</p>
-      </figcaption>
-    </figure>
-    <details class="tool-panel sound-tools" id="learn-tools">
-      <summary>Learn Groove &amp; Circuit Tracks</summary>
-      <div class="tool-body">
-        <div class="tool-groups">
-          <section class="tool-group">
-            <h2>Practise on Groove</h2>
-            <p>Build a beat, add a bassline, vary a pattern, arrange two scenes and export a song.</p>
-            <button type="button" id="start-practice" class="tool-primary">Start practice</button>
-            <h2>Follow on Circuit Tracks</h2>
-            <p>Each exercise includes steps for the physical groovebox.</p>
-            <a href="https://userguides.novationmusic.com/hc/en-gb/sections/25494476168082-Circuit-Tracks-User-Guide">Novation Circuit Tracks user guide</a>
+  <head>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#151613" />
+    <title>Groove</title>
+    <link rel="icon" href="./groove.svg" type="image/svg+xml" sizes="any" />
+    <link rel="stylesheet" href="./review.css" />
+    <script src="./groove.js" type="module"></script>
+  </head>
+  <body>
+    <main class="workspace" data-layout="sidebar" inert>
+      <fieldset class="choices workspace-layout">
+        <legend>Compare workspaces</legend>
+        <label
+          ><input
+            type="radio"
+            name="workspace-layout"
+            value="sidebar"
+            checked
+          /><span>Sidebar</span></label
+        >
+        <label
+          ><input type="radio" name="workspace-layout" value="dock" /><span
+            >Dock</span
+          ></label
+        >
+      </fieldset>
+      <div class="workspace-grid">
+        <div class="board-area">
+          <section
+            id="exercise"
+            class="sound-tools exercise"
+            aria-labelledby="exercise-title"
+            hidden
+          >
+            <h2 id="exercise-title" tabindex="-1"></h2>
+            <p id="exercise-task"></p>
+            <p>
+              <strong>On Circuit Tracks:</strong>
+              <span id="exercise-hardware"></span>
+            </p>
+            <p id="exercise-status" role="status"></p>
+            <button type="button" id="exercise-next" disabled>
+              Next exercise
+            </button>
+            <button type="button" id="exercise-exit">
+              Return to my project
+            </button>
           </section>
-          <section class="tool-group">
-            <h2>Watch: From beat to song</h2>
-            <video controls preload="none" playsinline aria-label="From beat to song on Groove" src="./groove-walkthrough.mp4">
-              <track default kind="captions" srclang="en" label="English" src="./groove-walkthrough.vtt">
-            </video>
-            <details class="tool-panel">
-              <summary>Walkthrough transcript</summary>
-              <ol>
-                <li>Drum 1 and Note: tap steps 1, 5, 9 and 13 to add four kicks.</li>
-                <li>Synth 1 and Note: arm Record, choose a step, then add a note on a lower pad. Repeat on several steps and disarm Record.</li>
-                <li>Patterns: use Duplicate to copy Drum 1 pattern 1 into pattern 2. Add another kick in Note view.</li>
-                <li>Mixer: use Shift and a scene pad to save an arrangement. Switch to the other drum pattern and save a second scene.</li>
-                <li>Export &amp; recording: choose Saved scenes in pad order and export a stereo WAV.</li>
-              </ol>
-            </details>
-          </section>
-        </div>
-      </div>
-    </details>
-    <details class="tool-panel sound-tools" id="mix-tools">
-      <summary>Mixer &amp; effects</summary>
-      <div class="tool-body tool-groups" id="mix-fields">
-        <fieldset class="field-group">
-          <legend>Channel</legend>
-          <div class="patch-fields" id="mix-channel-fields"></div>
-        </fieldset>
-        <fieldset class="field-group">
-          <legend>Sends &amp; sidechain</legend>
-          <div class="patch-fields" id="mix-send-fields"></div>
-        </fieldset>
-        <fieldset class="field-group">
-          <legend>Master</legend>
-          <div class="patch-fields" id="mix-master-fields"></div>
-        </fieldset>
-      </div>
-    </details>
-    <details class="tool-panel sound-tools" id="patch-tools">
-      <summary>Patch editor</summary>
-      <div class="tool-body">
-        <p id="patch-track"></p>
-        <div class="tool-groups patch-groups" id="patch-fields">
-          <fieldset class="field-group">
-            <legend>Oscillators &amp; voices</legend>
-            <div class="patch-fields" id="patch-voice-fields"></div>
-          </fieldset>
-          <fieldset class="field-group">
-            <legend>Filter &amp; drive</legend>
-            <div class="patch-fields" id="patch-filter-fields"></div>
-          </fieldset>
-          <fieldset class="field-group">
-            <legend>Envelope</legend>
-            <div class="patch-fields" id="patch-envelope-fields"></div>
-          </fieldset>
-          <fieldset class="field-group">
-            <legend>Modulation</legend>
-            <div class="patch-fields" id="patch-modulation-fields"></div>
-          </fieldset>
-          <fieldset class="field-group">
-            <legend>Macro assignments</legend>
-            <div class="patch-fields" id="patch-macro-fields"></div>
-          </fieldset>
-        </div>
-      </div>
-    </details>
-    <details class="tool-panel sound-tools" id="player-tools">
-      <summary>Audio players</summary>
-      <div class="tool-body">
-        <p>Loaded clips stay with your project and are included in backups and live recordings.</p>
-        <div class="audio-players tool-groups"></div>
-      </div>
-    </details>
-    <details class="tool-panel sound-tools" id="project-tools">
-      <summary>Projects</summary>
-      <div class="tool-body">
-        <p>Groove saves your current tracks and mix on this device. Use a slot to keep a separate version or a backup to move it.</p>
-        <div class="tool-groups">
-          <fieldset class="field-group">
-            <legend>Project slots</legend>
-            <div class="patch-fields">
-              <label>Project slot <select id="project-slot"></select></label>
-              <button type="button" id="load-slot">Load slot</button>
-              <button type="button" id="save-slot" class="tool-primary">Save slot</button>
+          <figure>
+            <div class="instrument" data-direction="readout">
+              <div class="nameplate">
+                <h1 class="wordmark">groove<span>.</span></h1>
+                <span class="plate-label">Performance sequencer</span>
+                <div class="readout">
+                  <span><span id="bpm">124</span> <small>BPM</small></span>
+                  <span id="readout-view">Synth 1 / Note</span>
+                </div>
+              </div>
+              <div
+                class="encoders"
+                role="group"
+                aria-label="Sound controls"
+              ></div>
+              <div class="utility" role="group" aria-label="Utilities"></div>
+              <div class="panel">
+                <div class="left-rail" role="group" aria-label="Editing"></div>
+                <div class="center">
+                  <div class="tracks" role="group" aria-label="Tracks"></div>
+                  <div
+                    class="pads"
+                    role="grid"
+                    aria-label="Performance pads"
+                    aria-describedby="pad-keys"
+                  ></div>
+                </div>
+                <div
+                  class="right-rail"
+                  role="group"
+                  aria-label="Performance"
+                ></div>
+              </div>
             </div>
-          </fieldset>
-          <fieldset class="field-group">
-            <legend>Portable backups</legend>
-            <div class="patch-fields">
-              <button type="button" id="backup">Download backup</button>
-              <label>Restore backup <input type="file" id="restore" accept=".json,application/json"></label>
+            <div
+              class="tempo-field"
+              id="tempo-field"
+              role="group"
+              aria-label="Tempo and swing"
+              hidden
+            >
+              <label
+                >Tempo
+                <input
+                  id="tempo"
+                  type="number"
+                  min="40"
+                  max="240"
+                  value="124"
+                />
+                BPM</label
+              >
+              <label
+                >Swing
+                <input id="swing" type="number" min="20" max="80" value="50" />
+                %</label
+              >
             </div>
-          </fieldset>
+            <figcaption>
+              <button
+                type="button"
+                id="chain-scenes"
+                aria-pressed="false"
+                hidden
+              >
+                Chain scenes
+              </button>
+              <span id="view-description" role="status"
+                >Press Play to hear the starter beat, or tap a pad to
+                play.</span
+              >
+              <button
+                type="button"
+                class="view-tool"
+                id="view-tool"
+                aria-controls="patch-tools"
+              >
+                Open Patch editor
+              </button>
+              <p id="pad-keys" hidden>
+                Use arrow keys to move and Enter to trigger a pad. See Keyboard
+                &amp; dial controls for performance shortcuts.
+              </p>
+            </figcaption>
+          </figure>
         </div>
-        <p id="project-status" role="status"></p>
-        <p id="offline-status"></p>
-        <button type="button" id="apply-update" hidden>Save and reload to update</button>
-      </div>
-    </details>
-    <details class="tool-panel sound-tools" id="export-tools">
-      <summary>Export &amp; recording</summary>
-      <div class="tool-body">
-        <div class="tool-groups">
-          <fieldset class="field-group">
-            <legend>Render arrangement</legend>
-            <div class="patch-fields">
-              <label>Arrangement <select id="export-arrangement"><option value="current">Current patterns</option><option value="scenes">Saved scenes in pad order</option><option value="chain">Selected scene chain</option></select></label>
-              <label>Bars per section <input type="number" id="export-bars" min="1" max="16" value="4"></label>
-              <button type="button" id="render-wav" class="tool-primary">Export stereo WAV</button>
-            </div>
-            <p id="export-status" role="status"></p>
-          </fieldset>
-          <fieldset class="field-group">
-            <legend>Record a performance</legend>
-            <p id="capture-help">Capture up to two minutes of the stereo mix, including audio players.</p>
-            <button type="button" id="capture-performance" aria-describedby="capture-help">Record live performance</button>
-            <p id="capture-status" role="status"></p>
-          </fieldset>
-        </div>
-        <div class="patch-fields">
-          <label>WAV bit depth for both modes <select id="export-bits"><option>16</option><option>24</option></select></label>
-        </div>
-      </div>
-    </details>
-    <details class="tool-panel sound-tools" id="pack-tools">
-      <summary>Sound library</summary>
-      <div class="tool-body tool-groups">
-        <fieldset class="field-group">
-          <legend>Factory packs</legend>
-          <p>Sounds, demos and loops are available offline under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>. Changing packs changes the kit and project slot bank.</p>
-          <div class="patch-fields">
-            <label>Pack <select id="sound-pack"></select></label>
-            <label>Demo <select id="factory-demo"></select></label>
-            <button type="button" id="load-demo">Load demo</button>
-            <button type="button" id="export-loop">Download loop WAV</button>
-            <button type="button" id="sound-manifest">Download sound manifest</button>
+        <aside class="tool-workspace" aria-labelledby="workspace-heading">
+          <h2 id="workspace-heading">Tools</h2>
+          <div
+            class="tool-switcher tool-panel"
+            role="group"
+            aria-label="Choose a tool"
+          >
+            <button
+              type="button"
+              aria-controls="mix-tools"
+              aria-expanded="false"
+            >
+              Mixer
+            </button>
+            <button
+              type="button"
+              aria-controls="patch-tools"
+              aria-expanded="false"
+            >
+              Patch editor
+            </button>
+            <button
+              type="button"
+              aria-controls="pack-tools"
+              aria-expanded="false"
+            >
+              Sound library
+            </button>
+            <button
+              type="button"
+              aria-controls="player-tools"
+              aria-expanded="false"
+            >
+              Audio players
+            </button>
+            <button
+              type="button"
+              aria-controls="project-tools"
+              aria-expanded="false"
+            >
+              Projects
+            </button>
+            <button
+              type="button"
+              aria-controls="export-tools"
+              aria-expanded="false"
+            >
+              Export &amp; recording
+            </button>
+            <button
+              type="button"
+              aria-controls="learn-tools"
+              aria-expanded="false"
+            >
+              Learn
+            </button>
+            <button
+              type="button"
+              aria-controls="shortcut-tools"
+              aria-expanded="false"
+            >
+              Shortcuts
+            </button>
           </div>
-          <p id="pack-status" role="status"></p>
-        </fieldset>
-        <fieldset class="field-group">
-          <legend>Project drum samples</legend>
-          <p>Import up to four one-shots, each up to four seconds. Find them on the last page of Preset or Sample Flip. Replacing a slot changes every hit that uses it.</p>
-          <div class="patch-fields">
-            <label>Sample slot <select id="sample-slot"></select></label>
-            <label>Import drum sample <input id="sample-file" type="file" accept="audio/*,.wav,.mp3,.aiff,.flac,.m4a,.ogg"></label>
+          <div class="workspace-tools">
+            <div class="tool-panel workspace-close">
+              <button type="button" id="close-tool" hidden>Close tool</button>
+            </div>
+            <section
+              class="tool-panel sound-tools"
+              id="shortcut-tools"
+              aria-labelledby="shortcut-heading"
+              hidden
+            >
+              <h2 id="shortcut-heading" tabindex="-1">
+                Keyboard &amp; dial controls
+              </h2>
+              <div class="tool-body">
+                <label
+                  ><input id="performance-shortcuts" type="checkbox" checked />
+                  Enable performance shortcuts</label
+                >
+                <dl class="shortcut-list">
+                  <dt>Transport &amp; tracks</dt>
+                  <dd>
+                    <kbd>Space</kbd> plays or stops from the pads, after
+                    clicking a board key, or from the page background.
+                    <kbd>P</kbd> also toggles playback; <kbd>R</kbd> toggles
+                    recording and <kbd>1</kbd>–<kbd>8</kbd> select tracks.
+                  </dd>
+                  <dt>Play notes</dt>
+                  <dd>
+                    In Note or Expanded Note, use <kbd>A S D F G H J K</kbd> and
+                    <kbd>Z X C V B N M ,</kbd> for the first two playable rows.
+                    On a drum track, use <kbd>A S D F</kbd>. No pad focus
+                    needed.
+                  </dd>
+                  <dt>Navigate without shortcuts</dt>
+                  <dd>
+                    Arrow keys still move between focused pads;
+                    <kbd>Enter</kbd> triggers a pad. With shortcuts off,
+                    <kbd>Space</kbd> also triggers the focused pad. Forms and
+                    video keep their normal keys.
+                  </dd>
+                  <dt>Adjust a dial</dt>
+                  <dd>
+                    Drag up or down, or tap the top or bottom to nudge. With a
+                    dial focused, use the arrow keys or <kbd>Home</kbd> and
+                    <kbd>End</kbd>. The master Filter is off at the centre; left
+                    cuts highs and right cuts lows.
+                  </dd>
+                  <dt>Tempo, swing and click</dt>
+                  <dd>
+                    Press Tempo for BPM and swing. With Shift lit, tap Tempo at
+                    least three times to set the BPM, or press Clear to toggle
+                    the metronome.
+                  </dd>
+                </dl>
+              </div>
+            </section>
+            <section
+              class="tool-panel sound-tools"
+              id="learn-tools"
+              aria-labelledby="learn-heading"
+              hidden
+            >
+              <h2 id="learn-heading" tabindex="-1">
+                Learn Groove &amp; Circuit Tracks
+              </h2>
+              <div class="tool-body">
+                <div class="tool-groups">
+                  <section class="tool-group">
+                    <h3>Practise on Groove</h3>
+                    <p>
+                      Build a beat, add a bassline, vary a pattern, arrange two
+                      scenes and export a song.
+                    </p>
+                    <button
+                      type="button"
+                      id="start-practice"
+                      class="tool-primary"
+                    >
+                      Start practice
+                    </button>
+                    <h3>Follow on Circuit Tracks</h3>
+                    <p>
+                      Each exercise includes steps for the physical groovebox.
+                    </p>
+                    <a
+                      href="https://userguides.novationmusic.com/hc/en-gb/sections/25494476168082-Circuit-Tracks-User-Guide"
+                      >Novation Circuit Tracks user guide</a
+                    >
+                  </section>
+                  <section class="tool-group">
+                    <h3>Watch: From beat to song</h3>
+                    <video
+                      controls
+                      preload="none"
+                      playsinline
+                      aria-label="From beat to song on Groove"
+                      src="./groove-walkthrough.mp4"
+                    >
+                      <track
+                        default
+                        kind="captions"
+                        srclang="en"
+                        label="English"
+                        src="./groove-walkthrough.vtt"
+                      />
+                    </video>
+                    <details class="tool-panel">
+                      <summary>Walkthrough transcript</summary>
+                      <ol>
+                        <li>
+                          Drum 1 and Note: tap steps 1, 5, 9 and 13 to add four
+                          kicks.
+                        </li>
+                        <li>
+                          Synth 1 and Note: arm Record, choose a step, then add
+                          a note on a lower pad. Repeat on several steps and
+                          disarm Record.
+                        </li>
+                        <li>
+                          Patterns: use Duplicate to copy Drum 1 pattern 1 into
+                          pattern 2. Add another kick in Note view.
+                        </li>
+                        <li>
+                          Mixer: use Shift and a scene pad to save an
+                          arrangement. Switch to the other drum pattern and save
+                          a second scene.
+                        </li>
+                        <li>
+                          Export &amp; recording: choose Saved scenes in pad
+                          order and export a stereo WAV.
+                        </li>
+                      </ol>
+                    </details>
+                  </section>
+                </div>
+              </div>
+            </section>
+            <section
+              class="tool-panel sound-tools"
+              id="mix-tools"
+              aria-labelledby="mix-heading"
+              hidden
+            >
+              <h2 id="mix-heading" tabindex="-1">Mixer &amp; effects</h2>
+              <div class="tool-body tool-groups" id="mix-fields">
+                <fieldset class="field-group">
+                  <legend>Channel</legend>
+                  <div class="patch-fields" id="mix-channel-fields"></div>
+                </fieldset>
+                <fieldset class="field-group">
+                  <legend>Sends &amp; sidechain</legend>
+                  <div class="patch-fields" id="mix-send-fields"></div>
+                </fieldset>
+                <fieldset class="field-group">
+                  <legend>Master</legend>
+                  <div class="patch-fields" id="mix-master-fields"></div>
+                </fieldset>
+              </div>
+            </section>
+            <section
+              class="tool-panel sound-tools"
+              id="patch-tools"
+              aria-labelledby="patch-heading"
+              hidden
+            >
+              <h2 id="patch-heading" tabindex="-1">Patch editor</h2>
+              <div class="tool-body">
+                <p id="patch-track"></p>
+                <div class="tool-groups patch-groups" id="patch-fields">
+                  <fieldset class="field-group">
+                    <legend>Oscillators &amp; voices</legend>
+                    <div class="patch-fields" id="patch-voice-fields"></div>
+                  </fieldset>
+                  <fieldset class="field-group">
+                    <legend>Filter &amp; drive</legend>
+                    <div class="patch-fields" id="patch-filter-fields"></div>
+                  </fieldset>
+                  <fieldset class="field-group">
+                    <legend>Envelope</legend>
+                    <div class="patch-fields" id="patch-envelope-fields"></div>
+                  </fieldset>
+                  <fieldset class="field-group">
+                    <legend>Modulation</legend>
+                    <div
+                      class="patch-fields"
+                      id="patch-modulation-fields"
+                    ></div>
+                  </fieldset>
+                  <fieldset class="field-group">
+                    <legend>Macro assignments</legend>
+                    <div class="patch-fields" id="patch-macro-fields"></div>
+                  </fieldset>
+                </div>
+              </div>
+            </section>
+            <section
+              class="tool-panel sound-tools"
+              id="player-tools"
+              aria-labelledby="player-heading"
+              hidden
+            >
+              <h2 id="player-heading" tabindex="-1">Audio players</h2>
+              <div class="tool-body">
+                <p>
+                  Loaded clips stay with your project and are included in
+                  backups and live recordings.
+                </p>
+                <div class="audio-players tool-groups"></div>
+              </div>
+            </section>
+            <section
+              class="tool-panel sound-tools"
+              id="project-tools"
+              aria-labelledby="project-heading"
+              hidden
+            >
+              <h2 id="project-heading" tabindex="-1">Projects</h2>
+              <div class="tool-body">
+                <p>
+                  Groove saves your current tracks and mix on this device. Use a
+                  slot to keep a separate version or a backup to move it.
+                </p>
+                <div class="tool-groups">
+                  <fieldset class="field-group">
+                    <legend>Project slots</legend>
+                    <div class="patch-fields">
+                      <label
+                        >Project slot
+                        <select id="project-slot"></select
+                      ></label>
+                      <button type="button" id="load-slot">Load slot</button>
+                      <button type="button" id="save-slot" class="tool-primary">
+                        Save slot
+                      </button>
+                    </div>
+                  </fieldset>
+                  <fieldset class="field-group">
+                    <legend>Portable backups</legend>
+                    <div class="patch-fields">
+                      <button type="button" id="backup">Download backup</button>
+                      <label
+                        >Restore backup
+                        <input
+                          type="file"
+                          id="restore"
+                          accept=".json,application/json"
+                      /></label>
+                    </div>
+                  </fieldset>
+                </div>
+                <p id="project-status" role="status"></p>
+                <p id="offline-status"></p>
+                <button type="button" id="apply-update" hidden>
+                  Save and reload to update
+                </button>
+              </div>
+            </section>
+            <section
+              class="tool-panel sound-tools"
+              id="export-tools"
+              aria-labelledby="export-heading"
+              hidden
+            >
+              <h2 id="export-heading" tabindex="-1">Export &amp; recording</h2>
+              <div class="tool-body">
+                <div class="tool-groups">
+                  <fieldset class="field-group">
+                    <legend>Render arrangement</legend>
+                    <div class="patch-fields">
+                      <label
+                        >Arrangement
+                        <select id="export-arrangement">
+                          <option value="current">Current patterns</option>
+                          <option value="scenes">
+                            Saved scenes in pad order
+                          </option>
+                          <option value="chain">Selected scene chain</option>
+                        </select></label
+                      >
+                      <label
+                        >Bars per section
+                        <input
+                          type="number"
+                          id="export-bars"
+                          min="1"
+                          max="16"
+                          value="4"
+                      /></label>
+                      <button
+                        type="button"
+                        id="render-wav"
+                        class="tool-primary"
+                      >
+                        Export stereo WAV
+                      </button>
+                    </div>
+                    <p id="export-status" role="status"></p>
+                  </fieldset>
+                  <fieldset class="field-group">
+                    <legend>Record a performance</legend>
+                    <p id="capture-help">
+                      Capture up to two minutes of the stereo mix, including
+                      audio players.
+                    </p>
+                    <button
+                      type="button"
+                      id="capture-performance"
+                      aria-describedby="capture-help"
+                    >
+                      Record live performance
+                    </button>
+                    <p id="capture-status" role="status"></p>
+                  </fieldset>
+                </div>
+                <div class="patch-fields">
+                  <label
+                    >WAV bit depth for both modes
+                    <select id="export-bits">
+                      <option>16</option>
+                      <option>24</option>
+                    </select></label
+                  >
+                </div>
+              </div>
+            </section>
+            <section
+              class="tool-panel sound-tools"
+              id="pack-tools"
+              aria-labelledby="pack-heading"
+              hidden
+            >
+              <h2 id="pack-heading" tabindex="-1">Sound library</h2>
+              <div class="tool-body tool-groups">
+                <fieldset class="field-group">
+                  <legend>Factory packs</legend>
+                  <p>
+                    Sounds, demos and loops are available offline under
+                    <a href="https://creativecommons.org/publicdomain/zero/1.0/"
+                      >CC0</a
+                    >. Changing packs changes the kit and project slot bank.
+                  </p>
+                  <div class="patch-fields">
+                    <label
+                      >Pack
+                      <select id="sound-pack"></select
+                    ></label>
+                    <label
+                      >Demo
+                      <select id="factory-demo"></select
+                    ></label>
+                    <button type="button" id="load-demo">Load demo</button>
+                    <button type="button" id="export-loop">
+                      Download loop WAV
+                    </button>
+                    <button type="button" id="sound-manifest">
+                      Download sound manifest
+                    </button>
+                  </div>
+                  <p id="pack-status" role="status"></p>
+                </fieldset>
+                <fieldset class="field-group">
+                  <legend>Project drum samples</legend>
+                  <p>
+                    Import up to four one-shots, each up to four seconds. Find
+                    them on the last page of Preset or Sample Flip. Replacing a
+                    slot changes every hit that uses it.
+                  </p>
+                  <div class="patch-fields">
+                    <label
+                      >Sample slot
+                      <select id="sample-slot"></select
+                    ></label>
+                    <label
+                      >Import drum sample
+                      <input
+                        id="sample-file"
+                        type="file"
+                        accept="audio/*,.wav,.mp3,.aiff,.flac,.m4a,.ogg"
+                    /></label>
+                  </div>
+                  <p id="sample-status" role="status"></p>
+                </fieldset>
+              </div>
+            </section>
           </div>
-          <p id="sample-status" role="status"></p>
-        </fieldset>
+        </aside>
       </div>
-    </details>
-  </main>
-</body>
+    </main>
+  </body>
 </html>

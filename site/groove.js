@@ -49,6 +49,75 @@ const pads = [];
 const grid = document.querySelector(".pads");
 const noteKeys = "asdfghjkzxcvbnm,";
 const performanceShortcuts = document.querySelector("#performance-shortcuts");
+const main = document.querySelector("main");
+const toolButtons = [...document.querySelectorAll(".tool-switcher button")];
+const layoutChoices = [
+  ...document.querySelectorAll('[name="workspace-layout"]'),
+];
+const closeToolButton = document.querySelector("#close-tool");
+const viewTool = document.querySelector("#view-tool");
+let activeTool = null;
+let toolOpener = null;
+
+function openTool(id, opener, focus) {
+  activeTool = id;
+  toolOpener = opener;
+  closeToolButton.hidden = !id;
+  for (const button of toolButtons) {
+    const panelId = button.getAttribute("aria-controls");
+    document.getElementById(panelId).hidden = panelId !== id;
+    button.setAttribute("aria-expanded", panelId === id);
+  }
+  if (id && opener)
+    (focus ?? document.getElementById(id).querySelector("h2")).focus();
+}
+
+function closeTool() {
+  const opener =
+    toolOpener ??
+    toolButtons.find(
+      (button) => button.getAttribute("aria-controls") === activeTool,
+    );
+  openTool(null);
+  opener?.focus();
+}
+
+function setLayout(layout) {
+  main.dataset.layout = layout;
+  for (const choice of layoutChoices) choice.checked = choice.value === layout;
+  if (layout === "sidebar" && !activeTool) openTool("mix-tools");
+}
+
+const reviewURL = new URL(location.href);
+setLayout(reviewURL.searchParams.get("layout") === "dock" ? "dock" : "sidebar");
+for (const choice of layoutChoices) {
+  choice.addEventListener("change", () => {
+    setLayout(choice.value);
+    reviewURL.searchParams.set("layout", choice.value);
+    history.replaceState(history.state, "", reviewURL);
+  });
+}
+for (const button of toolButtons) {
+  button.addEventListener("click", () => {
+    const id = button.getAttribute("aria-controls");
+    if (id === activeTool) closeTool();
+    else openTool(id, button);
+  });
+}
+closeToolButton.addEventListener("click", closeTool);
+viewTool.addEventListener("click", () => {
+  openTool(viewTool.getAttribute("aria-controls"), viewTool);
+});
+document
+  .querySelector(".workspace-tools")
+  .addEventListener("keydown", (event) => {
+    if (
+      event.key === "Escape" &&
+      !event.defaultPrevented &&
+      !event.target.closest("input, select, textarea, video")
+    )
+      closeTool();
+  });
 const encoders = [];
 const status = document.querySelector("#view-description");
 const colors = [
@@ -823,8 +892,7 @@ control(
   "Projects",
   () => {
     if (shifted) {
-      packTools.open = true;
-      packSelect.focus();
+      openTool("pack-tools", controls.get("Projects"), packSelect);
     } else showProjects();
   },
   "Packs",
@@ -1028,7 +1096,15 @@ grid.addEventListener("keydown", (event) => {
   }
 });
 
+let pointerKey = null;
+document.addEventListener("pointerdown", (event) => {
+  pointerKey = event.target.closest(".instrument .key");
+});
+document.addEventListener("focusin", (event) => {
+  if (event.target !== pointerKey) pointerKey = null;
+});
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Tab") pointerKey = null;
   if (
     !performanceShortcuts.checked ||
     main.inert ||
@@ -1058,7 +1134,7 @@ document.addEventListener("keydown", (event) => {
   if (
     key === "p" ||
     key === "P" ||
-    (key === " " && (!button || grid.contains(button)))
+    (key === " " && (!button || button === pointerKey || grid.contains(button)))
   )
     return run(play);
   if (key === "r" || key === "R") return run(toggleRecord);
@@ -1117,6 +1193,13 @@ function render() {
   const playing = Boolean(transport?.timer);
   chainButton.hidden = mode !== "Mixer";
   chainButton.setAttribute("aria-pressed", choosingScenes);
+  const [toolId, toolName] = ["Mixer", "FX", "Sidechain"].includes(mode)
+    ? ["mix-tools", "Mixer & effects"]
+    : track < 4
+      ? ["patch-tools", "Patch editor"]
+      : ["pack-tools", "Sound library"];
+  viewTool.setAttribute("aria-controls", toolId);
+  viewTool.textContent = `Open ${toolName}`;
   setActive("Note", mode === "Note" || mode === "Expanded");
   setActive("Preset", mode === "Preset" || mode === "Sample Flip");
   setActive("Mixer", mode === "Mixer");
@@ -1595,10 +1678,8 @@ tempoField.addEventListener("keydown", (event) => {
   }
 });
 
-const projectTools = document.querySelector("#project-tools");
 const projectSlot = document.querySelector("#project-slot");
 const projectMessage = document.querySelector("#project-status");
-const packTools = document.querySelector("#pack-tools");
 const packSelect = document.querySelector("#sound-pack");
 const packStatus = document.querySelector("#pack-status");
 const demoSelect = document.querySelector("#factory-demo");
@@ -1676,6 +1757,13 @@ const refreshLesson = mountLessons({
     beforePractice = null;
     arrangementExported = false;
     report("Returned to your previous project.");
+    openTool(
+      "learn-tools",
+      toolButtons.find(
+        (button) => button.getAttribute("aria-controls") === "learn-tools",
+      ),
+      document.querySelector("#start-practice"),
+    );
   },
 });
 
@@ -1688,8 +1776,7 @@ function resetPracticePanel() {
 }
 
 function showProjects() {
-  projectTools.open = true;
-  projectSlot.focus();
+  openTool("project-tools", document.activeElement, projectSlot);
 }
 
 function selectPack(index) {
@@ -1964,7 +2051,6 @@ function recoverSoon(event) {
     void saveRecovery();
   }
 }
-const main = document.querySelector("main");
 for (const event of ["click", "input", "change"]) {
   main.addEventListener(event, recoverSoon);
 }
