@@ -1,6 +1,7 @@
 import { delayBeats, roomNames } from "./mix.js";
 import { rates } from "./sequencer.js";
 import { customSampleCount, validSample } from "./samples.js";
+import { maxClipBytes, playerCount } from "./players.js";
 import {
   filters,
   modulation,
@@ -87,6 +88,17 @@ const validChannel = (channel) =>
 const validScene = (scene) =>
   scene === null ||
   (record(scene) && list(scene.chains, 8, chain) && list(scene.mutes, 8, bool));
+const validClipName = (name) =>
+  typeof name === "string" && between(name.length, 1, 255);
+const validPlayerSettings = (player) =>
+  record(player) && unit(player.level) && bool(player.loop);
+const validPlayer = (player) =>
+  validPlayerSettings(player) &&
+  (player.clip === null ||
+    (record(player.clip) &&
+      validClipName(player.clip.name) &&
+      player.clip.file instanceof Blob &&
+      between(player.clip.file.size, 1, maxClipBytes)));
 
 export function validProject(project) {
   if (!record(project) || project.version !== 1) return false;
@@ -95,6 +107,8 @@ export function validProject(project) {
     (project.pack === undefined || integer(project.pack, 0, 3)) &&
     (project.samples === undefined ||
       list(project.samples, customSampleCount, validSample)) &&
+    (project.players === undefined ||
+      list(project.players, playerCount, validPlayer)) &&
     between(project.bpm, 20, 400) &&
     (project.swing === undefined || integer(project.swing, 20, 80)) &&
     unit(project.volume) &&
@@ -161,6 +175,65 @@ async function access(key, value) {
 
 export const readProject = (key) => access(key);
 export const writeProject = (key, project) => access(key, project);
+
+const maxClipEncoding = Math.ceil(maxClipBytes / 3) * 4;
+
+export async function backupBlob(project) {
+  const players = await Promise.all(
+    project.players.map(async (player) => {
+      if (!player.clip) return player;
+      const { file, name } = player.clip;
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+      return {
+        ...player,
+        clip: { name, data: dataUrl.slice(dataUrl.indexOf(",") + 1) },
+      };
+    }),
+  );
+  return new Blob([JSON.stringify({ ...project, players })], {
+    type: "application/json",
+  });
+}
+
+export async function readBackup(file) {
+  if (file.size > 5_000_000 + maxClipEncoding * playerCount)
+    throw new Error("Backup too large.");
+  const project = JSON.parse(await file.text());
+  if (project?.players !== undefined) {
+    if (
+      !list(
+        project.players,
+        playerCount,
+        (player) =>
+          validPlayerSettings(player) &&
+          (player.clip === null ||
+            (record(player.clip) &&
+              validClipName(player.clip.name) &&
+              typeof player.clip.data === "string" &&
+              between(player.clip.data.length, 4, maxClipEncoding) &&
+              player.clip.data.length % 4 === 0 &&
+              !/[^A-Za-z0-9+/=]/.test(player.clip.data))),
+      )
+    )
+      throw new Error("Invalid player clips.");
+    project.players = await Promise.all(
+      project.players.map(async (player) => {
+        if (!player.clip) return player;
+        const { name, data } = player.clip;
+        const response = await fetch(
+          `data:application/octet-stream;base64,${data}`,
+        );
+        return { ...player, clip: { name, file: await response.blob() } };
+      }),
+    );
+  }
+  return project;
+}
 
 export function download(name, blob) {
   const url = URL.createObjectURL(blob);

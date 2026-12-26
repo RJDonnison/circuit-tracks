@@ -6,7 +6,9 @@ import { mountLessons } from "./learn.js";
 import { customSampleCount, importSample } from "./samples.js";
 import { defaultChannel, defaultEffects, roomNames } from "./mix.js";
 import {
+  backupBlob,
   download,
+  readBackup,
   readProject,
   validProject,
   wav,
@@ -1399,7 +1401,11 @@ function renderPatchEditor() {
   }
 }
 
-mountPlayers(document.querySelector(".audio-players"), enableAudio);
+const players = mountPlayers(
+  document.querySelector(".audio-players"),
+  enableAudio,
+  recoverSoon,
+);
 
 const mixFields = document.querySelector("#mix-fields");
 const mixTrack = document.createElement("select");
@@ -1625,6 +1631,7 @@ function snapshot() {
     version: 1,
     pack,
     samples,
+    players: players.map((player) => player.snapshot()),
     bpm,
     swing,
     volume,
@@ -1654,6 +1661,7 @@ function restoreProject(project) {
   const state = structuredClone(project);
   selectPack(state.pack ?? 0);
   applySamples(state.samples);
+  players.forEach((player, index) => player.restore(state.players?.[index]));
   parts.splice(0, 8, ...state.parts);
   channels.splice(0, 10, ...state.channels);
   scenes.splice(0, 16, ...state.scenes);
@@ -1755,12 +1763,18 @@ document.querySelector("#load-slot").addEventListener("click", async () => {
   }
 });
 
-document.querySelector("#backup").addEventListener("click", () => {
-  download(
-    `groove-slot-${projectSlot.value}.json`,
-    new Blob([JSON.stringify(snapshot())], { type: "application/json" }),
-  );
-  projectStatus("Project backup downloaded.");
+const backupButton = document.querySelector("#backup");
+backupButton.addEventListener("click", async () => {
+  const state = snapshot();
+  backupButton.disabled = true;
+  try {
+    download(`groove-slot-${state.slot}.json`, await backupBlob(state));
+    projectStatus("Project backup downloaded.");
+  } catch {
+    projectStatus("Could not create the project backup.");
+  } finally {
+    backupButton.disabled = false;
+  }
 });
 document.querySelector("#restore").addEventListener("change", async (event) => {
   const file = event.target.files[0];
@@ -1772,8 +1786,7 @@ document.querySelector("#restore").addEventListener("change", async (event) => {
   }
   projectBusy = true;
   try {
-    if (file.size > 5_000_000) throw new Error("Backup too large.");
-    restoreProject(JSON.parse(await file.text()));
+    restoreProject(await readBackup(file));
     await writeProject("recovery", snapshot());
     projectStatus("Backup restored. Save it to keep a copy in this slot.");
   } catch {
