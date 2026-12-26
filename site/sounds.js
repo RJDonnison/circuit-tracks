@@ -47,6 +47,10 @@ export const waves = [
   "reed",
   "hollow",
   "chime",
+  "organ",
+  "pulse",
+  "vocal",
+  "buzz",
 ];
 export const filters = ["lowpass", "bandpass", "highpass"];
 export const voiceModes = ["poly", "mono", "legato"];
@@ -189,68 +193,106 @@ const names = [
     Shadow Silhouette Afterimage Vertigo Deja Limbo Sleepwalk Moody`,
 ].map((text) => text.split(/\s+/));
 
-// Each column of the preset pads is one kind of sound. A kind lists sixteen
-// oscillator pairs, so no two of its presets in a pack share a pair, and the
-// ranges its other settings are drawn from.
+// Each column of the preset pads is one kind of sound. A kind lists the choices
+// and ranges its presets are drawn from. Intervals are semitones between the two
+// oscillators, and ratios set the FM modulator against the played note.
 const kinds = [
   {
     // Bass
-    pairs: "sine:triangle triangle:sawtooth sawtooth:square square:sine sine:sawtooth triangle:square hollow:sine reed:sine sawtooth:sawtooth square:square triangle:reed sine:hollow sawtooth:triangle square:triangle glass:sine reed:triangle",
-    octaves: [-1, 0, -1, -1],
-    modes: ["mono", "mono", "legato", "mono"],
-    ranges: { blend: [0.25, 0.6], cutoff: [0.34, 0.62], resonance: [0.08, 0.36], contour: [0.1, 0.6], decay: [0.18, 0.45], sustain: [0.45, 0.85], release: [0.08, 0.25], drive: [0.1, 0.5], detune: [0, 0.18], glide: [0, 0.18] },
+    waves: "sine triangle sawtooth square hollow reed pulse organ buzz",
+    octaves: [-1, -1, 0],
+    intervals: [0, 0, 0, 7],
+    modes: ["mono", "mono", "legato"],
+    filters: ["lowpass"],
+    targets: ["filter", "filter", "amp"],
+    lfo: [0.3, 0.85],
+    ratios: [0.5, 1, 1, 2, 3],
+    fm: 0.45,
+    ranges: { blend: [0.15, 0.7], cutoff: [0.25, 0.72], resonance: [0, 0.6], contour: [0, 0.85], attack: [0, 0.12], decay: [0.1, 0.65], sustain: [0.2, 0.9], release: [0.04, 0.35], drive: [0, 0.75], detune: [0, 0.3], glide: [0, 0.2], motion: [0, 0.25] },
   },
   {
     // Keys
-    pairs: "sine:glass triangle:sine hollow:triangle sine:chime reed:triangle glass:sine triangle:hollow sine:reed hollow:sine triangle:glass chime:sine square:triangle sine:square reed:sine glass:triangle hollow:glass",
-    octaves: [1, 0, 1, 0],
-    ranges: { blend: [0.18, 0.48], cutoff: [0.55, 0.82], decay: [0.3, 0.6], sustain: [0.25, 0.6], release: [0.25, 0.55], contour: [0, 0.3], detune: [0.03, 0.2], attack: [0, 0.08] },
+    waves: "sine triangle hollow glass chime reed organ pulse vocal square",
+    octaves: [0, 0, 1],
+    intervals: [0, 0, 7, 12],
+    filters: ["lowpass"],
+    targets: ["amp", "pitch", "filter"],
+    lfo: [0.4, 0.75],
+    ratios: [1, 1, 2, 3, 4, 7],
+    fm: 0.6,
+    ranges: { blend: [0.1, 0.6], cutoff: [0.45, 0.9], resonance: [0, 0.3], contour: [0, 0.6], attack: [0, 0.15], decay: [0.2, 0.8], sustain: [0.1, 0.7], release: [0.15, 0.65], drive: [0, 0.35], detune: [0, 0.3], motion: [0, 0.2] },
   },
   {
     // Pad
-    pairs: "sawtooth:sawtooth triangle:glass sawtooth:triangle glass:hollow reed:glass triangle:sawtooth hollow:chime sawtooth:reed glass:sawtooth triangle:triangle sine:sawtooth reed:hollow chime:triangle sawtooth:hollow glass:glass square:sawtooth",
-    octaves: [0, 1, 0, -1],
-    targets: ["filter", "amp", "filter", "pitch"],
-    lfo: [0.08, 0.38],
-    ranges: { blend: [0.35, 0.65], cutoff: [0.44, 0.7], resonance: [0.04, 0.2], attack: [0.45, 0.75], release: [0.6, 0.88], sustain: [0.75, 0.95], detune: [0.25, 0.6], motion: [0.08, 0.2] },
+    waves: "sawtooth triangle glass hollow reed chime sine vocal organ pulse square",
+    octaves: [-1, 0, 0, 1],
+    intervals: [0, 0, 5, 7, 12],
+    filters: ["lowpass", "lowpass", "bandpass", "highpass"],
+    targets: ["filter", "amp", "pitch"],
+    lfo: [0.05, 0.6],
+    ratios: [0.5, 1, 2, 3],
+    fm: 0.3,
+    ranges: { blend: [0.25, 0.75], cutoff: [0.3, 0.82], resonance: [0, 0.45], attack: [0.25, 0.9], release: [0.45, 0.95], sustain: [0.55, 1], detune: [0.05, 0.75], motion: [0, 0.55], noise: [0, 0.12] },
   },
   {
     // Pluck
-    pairs: "square:reed sawtooth:square triangle:chime square:glass sawtooth:sine hollow:reed square:sawtooth reed:square sawtooth:glass triangle:square square:hollow sawtooth:chime chime:square glass:reed hollow:sawtooth square:sine",
-    octaves: [0, 1, 0, 0],
-    filters: ["lowpass", "lowpass", "bandpass", "lowpass"],
-    ranges: { blend: [0.25, 0.65], cutoff: [0.45, 0.65], resonance: [0.08, 0.28], contour: [0.2, 0.65], decay: [0.14, 0.34], sustain: [0, 0.12], release: [0.12, 0.38], drive: [0, 0.25], detune: [0, 0.15] },
+    waves: "square sawtooth triangle chime glass reed hollow sine pulse buzz vocal",
+    octaves: [0, 0, 1],
+    intervals: [0, 0, 7, 12],
+    filters: ["lowpass", "lowpass", "bandpass", "highpass"],
+    targets: ["filter"],
+    ratios: [1, 2, 3, 5, 1.41],
+    fm: 0.4,
+    ranges: { blend: [0.2, 0.7], cutoff: [0.35, 0.75], resonance: [0, 0.6], contour: [0, 0.85], decay: [0.08, 0.55], sustain: [0, 0.15], release: [0.05, 0.55], drive: [0, 0.45], detune: [0, 0.35], noise: [0, 0.14] },
   },
   {
     // Lead
-    pairs: "sawtooth:square square:square sawtooth:sawtooth square:sawtooth reed:sawtooth triangle:square sawtooth:chime square:reed hollow:square sawtooth:hollow reed:square glass:sawtooth square:chime triangle:sawtooth sawtooth:glass reed:reed",
-    octaves: [0, 1, -1, 0],
-    modes: ["legato", "mono", "legato", "poly"],
-    targets: ["pitch", "filter", "pitch", "filter"],
-    lfo: [0.62, 0.8],
-    ranges: { blend: [0.3, 0.55], cutoff: [0.6, 0.82], resonance: [0.08, 0.3], release: [0.18, 0.4], sustain: [0.65, 0.9], detune: [0.08, 0.35], glide: [0.08, 0.3], drive: [0.1, 0.45], motion: [0.05, 0.16], contour: [0, 0.3] },
+    waves: "sawtooth square reed triangle chime hollow glass pulse buzz vocal organ",
+    octaves: [-1, 0, 0, 1],
+    intervals: [0, 0, 5, 7, 12],
+    modes: ["legato", "mono", "poly"],
+    filters: ["lowpass", "lowpass", "bandpass"],
+    targets: ["pitch", "filter", "amp"],
+    lfo: [0.45, 0.95],
+    ratios: [1, 2, 3, 4, 1.5],
+    fm: 0.4,
+    ranges: { blend: [0.2, 0.7], cutoff: [0.45, 0.9], resonance: [0, 0.6], attack: [0, 0.3], release: [0.1, 0.55], sustain: [0.45, 0.95], decay: [0.15, 0.6], detune: [0, 0.6], glide: [0, 0.4], drive: [0, 0.7], motion: [0, 0.4], contour: [0, 0.6] },
   },
   {
     // Bell
-    pairs: "chime:sine glass:sine chime:glass sine:chime glass:chime sine:glass chime:triangle triangle:chime glass:triangle chime:chime sine:sine triangle:glass chime:hollow hollow:chime glass:glass sine:triangle",
-    octaves: [2, 1, 2, 1],
-    ranges: { blend: [0.2, 0.5], cutoff: [0.75, 0.92], decay: [0.3, 0.6], sustain: [0, 0.1], release: [0.45, 0.8], detune: [0.02, 0.22] },
+    waves: "chime glass sine triangle hollow organ",
+    octaves: [1, 1, 2],
+    intervals: [0, 0, 4, 7, 12],
+    filters: ["lowpass", "lowpass", "highpass"],
+    targets: ["amp", "pitch"],
+    lfo: [0.4, 0.8],
+    ratios: [1.41, 2.76, 3.5, 4.2, 5.4, 7],
+    fm: 0.75,
+    ranges: { blend: [0.15, 0.65], cutoff: [0.55, 0.95], decay: [0.15, 0.85], sustain: [0, 0.15], release: [0.3, 0.95], detune: [0, 0.4], motion: [0, 0.3] },
   },
   {
     // Organ
-    pairs: "sine:sine hollow:sine sine:hollow square:sine triangle:sine reed:hollow hollow:hollow sine:square triangle:hollow hollow:triangle sine:reed reed:sine square:hollow triangle:triangle glass:hollow sine:triangle",
-    octaves: [1, 0, -1, 1],
-    targets: ["amp", "pitch", "amp", "amp"],
-    lfo: [0.6, 0.76],
-    ranges: { blend: [0.3, 0.55], cutoff: [0.58, 0.8], sustain: [0.85, 0.95], release: [0.1, 0.3], motion: [0.06, 0.18], drive: [0, 0.3], detune: [0, 0.12], attack: [0, 0.12] },
+    waves: "sine hollow square triangle reed glass organ pulse vocal",
+    octaves: [-1, 0, 1, 1],
+    intervals: [0, 0, 7, 12],
+    filters: ["lowpass"],
+    targets: ["amp", "pitch", "amp"],
+    lfo: [0.45, 0.9],
+    ratios: [1, 2, 3, 4, 6],
+    fm: 0.25,
+    ranges: { blend: [0.2, 0.7], cutoff: [0.4, 0.92], resonance: [0, 0.25], sustain: [0.8, 1], release: [0.05, 0.4], motion: [0, 0.45], drive: [0, 0.6], detune: [0, 0.25], attack: [0, 0.2], noise: [0, 0.08] },
   },
   {
     // Strings
-    pairs: "sawtooth:sawtooth sawtooth:reed reed:sawtooth sawtooth:glass triangle:sawtooth sawtooth:triangle reed:reed sawtooth:square square:reed sawtooth:hollow glass:reed reed:glass triangle:reed sawtooth:chime reed:triangle hollow:sawtooth",
-    octaves: [0, 1, 0, -1],
-    targets: ["pitch", "filter", "pitch", "filter"],
-    lfo: [0.55, 0.72],
-    ranges: { blend: [0.4, 0.6], cutoff: [0.55, 0.74], attack: [0.3, 0.55], release: [0.42, 0.68], sustain: [0.8, 0.95], detune: [0.2, 0.45], motion: [0.03, 0.09] },
+    waves: "sawtooth reed glass triangle square chime hollow vocal buzz pulse",
+    octaves: [-1, 0, 0, 1],
+    intervals: [0, 0, 7, 12],
+    filters: ["lowpass", "lowpass", "bandpass", "highpass"],
+    targets: ["pitch", "filter", "amp"],
+    lfo: [0.35, 0.8],
+    ratios: [1, 2, 3],
+    fm: 0.2,
+    ranges: { blend: [0.3, 0.7], cutoff: [0.4, 0.85], resonance: [0, 0.35], attack: [0.12, 0.7], release: [0.3, 0.8], sustain: [0.65, 1], detune: [0.1, 0.65], motion: [0, 0.3], contour: [0, 0.3], noise: [0, 0.08] },
   },
 ];
 
@@ -268,57 +310,79 @@ const flavours = [
 // The Cassette pack adds tape hiss and a slow wobble in pitch.
 const tapePack = 6;
 
+// Which draft of each preset to use. tools/pick-presets.mjs chooses them by
+// ear-like comparison of rendered audio, so run it again after changing the
+// recipes above or the synth engine.
+const picks = [
+  "0 0 29 28 31 17 0 1 25 18 36 22 25 4 8 36 4 4 36 28 28 24 18 28 8 9 37 7 27 28 38 13 17 2 11 9 5 36 14 9 14 39 16 8 3 23 32 12 14 13 6 36 19 20 3 27 14 17 6 39 21 29 8 14 37 29 14 19 32 4 31 15 9 34 14 23 12 38 33 27 24 13 2 37 7 15 2 11 19 18 6 36 36 3 27 10 31 12 38 13 11 32 32 8 14 30 8 26 3 31 10 4 7 34 31 22 22 22 10 14 11 38 7 15 25 20 18 27",
+  "13 18 31 21 39 8 18 32 23 2 2 1 14 2 3 9 36 15 16 33 38 23 23 1 30 1 4 18 11 2 22 9 33 30 13 29 27 27 6 17 21 38 11 1 30 8 21 23 33 6 31 10 9 12 34 20 2 10 32 38 23 33 35 6 22 19 19 36 37 5 3 23 30 0 20 33 27 31 20 3 12 14 27 4 24 28 38 14 13 11 24 39 2 24 20 10 20 8 21 32 30 37 1 33 24 12 21 26 39 37 22 38 21 9 1 13 2 34 25 15 24 26 12 22 2 31 33 10",
+  "37 4 25 23 3 28 2 1 14 23 16 12 18 15 37 35 20 10 24 10 39 7 36 34 27 36 19 14 29 31 14 39 24 11 18 32 20 31 23 26 9 9 12 27 15 5 2 20 1 0 18 11 25 21 37 39 1 7 27 33 36 1 10 12 14 31 19 24 21 26 30 23 8 27 25 10 1 12 5 39 10 9 37 6 20 0 29 0 20 16 20 34 16 28 18 0 12 10 21 32 3 22 26 21 12 13 30 32 13 5 34 1 4 7 35 31 15 28 11 23 6 38 37 4 27 21 25 39",
+  "15 9 5 34 18 17 26 2 12 26 15 17 20 19 36 7 2 13 37 20 17 15 9 36 11 35 32 32 8 27 36 35 30 20 32 35 18 32 13 14 21 19 28 15 23 33 2 19 18 19 27 33 27 0 38 8 11 32 13 20 16 3 38 6 12 25 39 5 21 1 10 30 24 28 39 24 31 3 24 17 13 6 11 36 23 1 10 11 13 31 5 29 0 25 4 30 31 21 22 7 35 18 4 25 0 25 22 8 5 6 0 34 34 27 17 7 25 20 33 28 27 17 12 33 14 17 11 32",
+  "5 35 0 9 16 17 1 2 16 9 12 26 6 32 36 3 18 28 19 31 23 5 8 17 17 17 37 25 21 4 33 33 22 33 8 35 10 0 32 36 30 20 33 3 35 11 21 2 11 11 33 38 25 35 35 8 13 9 32 8 5 4 21 28 21 31 27 34 0 18 22 39 18 38 15 32 10 6 31 32 6 12 25 19 14 26 21 39 33 7 13 21 21 9 20 22 26 7 35 18 31 25 7 37 36 31 1 4 4 14 29 16 24 30 37 32 31 8 7 21 30 19 37 16 9 25 9 1",
+  "29 29 33 9 36 14 3 3 3 8 19 32 2 1 20 10 30 33 23 5 20 34 14 18 2 35 25 6 31 38 2 22 3 5 10 2 9 13 10 1 20 0 1 8 16 15 30 33 32 22 39 4 19 26 7 24 26 35 4 11 1 4 8 27 1 37 14 21 39 26 16 26 32 0 32 26 9 26 12 15 24 33 19 3 36 35 11 10 17 36 17 16 15 23 4 20 38 15 39 1 21 35 32 22 5 27 12 27 2 6 16 9 26 33 16 26 14 2 37 12 23 17 12 15 20 4 29 0",
+  "7 35 34 35 33 32 25 11 4 8 21 38 21 37 22 13 19 4 19 19 35 26 11 2 7 36 35 4 9 32 20 2 25 27 35 20 28 35 19 26 17 24 21 37 34 3 29 34 31 6 19 24 25 1 25 15 11 21 20 32 11 1 10 28 14 32 35 36 18 25 31 24 22 18 21 6 38 7 23 10 18 23 17 16 39 36 24 15 34 13 23 37 5 3 16 37 27 8 17 8 14 38 4 3 21 24 16 7 34 23 36 0 12 5 29 11 23 9 2 23 24 32 21 16 8 26 4 37",
+].map((text) => text.split(" ").map(Number));
+
 const clamp = (value) => Math.max(0, Math.min(1, value));
+const round = (value) => Math.round(value * 1000) / 1000;
+
+function generator(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let value = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    value ^= value + Math.imul(value ^ (value >>> 7), 61 | value);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 export function patchName(index, pack = 0) {
   return names[pack][index];
 }
 
-export function makePatch(index, pack = 0) {
+export function draftPatch(index, pack, draft) {
   const kind = kinds[index % kinds.length];
-  const number = Math.floor(index / kinds.length);
-  const pick = (list) => list?.[(number + pack) % list.length];
-  const [waveA, waveB] = kind.pairs.split(" ")[(number + pack * 5) % 16].split(":");
-  // Irrational strides spread the sixteen presets evenly across each range.
-  const spread = ([low, high], key) => {
-    const at = (number + 1) * Math.sqrt(key) + pack * Math.sqrt(key + 1);
-    return low + (high - low) * (at % 1);
-  };
+  const random = generator(pack * 1000003 + index * 1009 + draft);
+  const pick = (list) => list[Math.floor(random() * list.length)];
+  const between = ([low, high]) => low + (high - low) * random();
+  const waveList = kind.waves.split(" ");
   const values = { ...base };
-  const primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31];
-  Object.entries(kind.ranges).forEach(([key, range], position) => {
-    values[key] = spread(range, primes[position]);
-  });
+  for (const [key, range] of Object.entries(kind.ranges))
+    values[key] = between(range);
   const flavour = flavours[pack];
   values.cutoff = clamp(values.cutoff + flavour.cutoff);
   values.drive = clamp(values.drive + flavour.drive);
   for (const key of ["attack", "release", "detune"])
     values[key] = clamp(values[key] * flavour[key]);
-  const filter = pick(kind.filters) ?? "lowpass";
-  // A bandpass set high above the note leaves almost nothing to hear.
-  if (filter === "bandpass") values.cutoff *= 0.62;
+  const filter = pick(kind.filters);
+  // A bandpass or highpass set far above the note leaves little to hear.
+  if (filter !== "lowpass") values.cutoff *= 0.62;
   const tape = pack === tapePack;
   if (tape) {
-    values.noise = spread([0.025, 0.11], 41);
-    values.motion = spread([0.07, 0.16], 43);
+    values.noise = between([0.025, 0.11]);
+    values.motion = between([0.07, 0.16]);
   }
-  for (const key of Object.keys(values))
-    values[key] = Math.round(values[key] * 1000) / 1000;
+  for (const key of Object.keys(values)) values[key] = round(values[key]);
+  const fm = random() < kind.fm;
   return {
     name: patchName(index, pack),
-    waveA,
-    waveB,
+    waveA: pick(waveList),
+    waveB: pick(waveList),
     octave: pick(kind.octaves),
-    mode: pick(kind.modes) ?? "poly",
+    interval: pick(kind.intervals),
+    fmRatio: fm ? pick(kind.ratios) : 1,
+    fmDepth: fm ? round(between([0.08, 0.8])) : 0,
+    fmHold: fm ? round(random()) : 0,
+    mode: kind.modes ? pick(kind.modes) : "poly",
     filter,
-    target: tape ? "pitch" : (pick(kind.targets) ?? "filter"),
-    lfoRate:
-      tape || kind.lfo
-        ? Math.round(spread(tape ? [0.18, 0.42] : kind.lfo, 37) * 1000) / 1000
-        : 0.27,
+    target: tape ? "pitch" : pick(kind.targets),
+    lfoRate: round(tape ? between([0.18, 0.42]) : between(kind.lfo ?? [0.27, 0.27])),
     values,
     macros: factoryMacros.map(([key]) => key),
   };
+}
+
+export function makePatch(index, pack = 0) {
+  return draftPatch(index, pack, picks[pack]?.[index] ?? 0);
 }
 
 export function hasFactoryPatch(part, pack) {

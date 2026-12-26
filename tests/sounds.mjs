@@ -186,3 +186,12 @@ for (const demo of demoNames.keys()) {
   assert(bpm < 90);
   assert.equal(swing, 62);
 }
+
+// Every preset has a saveable patch, including the newer synth settings.
+for (const pack of packNames.keys()) {
+  const saved = demoProject(pack, 0);
+  for (let index = 0; index < patchCount; index++) {
+    saved.parts[0].patch = makePatch(index, pack);
+    assert(validProject(saved), `${pack}/${index}`);
+  }
+}
