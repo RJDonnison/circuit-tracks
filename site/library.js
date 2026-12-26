@@ -5,7 +5,8 @@ import {
   packNames,
   patchCount,
   patchName,
-  sampleNames,
+  drumName,
+  sampleCount,
 } from "./sounds.js";
 
 const motifs = [
@@ -137,7 +138,11 @@ export function soundManifest() {
         license: "CC0-1.0",
       }));
     return [
-      ...entries("one-shot", sampleNames, "audio.js:makeKit"),
+      ...entries(
+        "one-shot",
+        Array.from({ length: sampleCount }, (_, item) => drumName(item, index)),
+        "audio.js:makeKit",
+      ),
       ...entries(
         "patch",
         Array.from({ length: patchCount }, (_, item) => patchName(item, index)),

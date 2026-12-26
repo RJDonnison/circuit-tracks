@@ -35,6 +35,11 @@ const validPatch = (patch) =>
   voiceModes.includes(patch.mode) &&
   modulation.includes(patch.target) &&
   integer(patch.octave, -2, 2) &&
+  (patch.interval === undefined || integer(patch.interval, 0, 12)) &&
+  (patch.fmDepth === undefined ||
+    (unit(patch.fmDepth) &&
+      unit(patch.fmHold) &&
+      between(patch.fmRatio, 0.25, 8))) &&
   unit(patch.lfoRate) &&
   record(patch.values) &&
   synthMacros.every(([key]) => unit(patch.values[key])) &&

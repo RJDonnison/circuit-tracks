@@ -126,7 +126,16 @@ export class GrooveAudio {
       .connect(context.destination);
     this.channels = this.mix.channels.map((channel) => channel.input);
     this.selectPack(pack);
+    const wave = (...harmonics) =>
+      context.createPeriodicWave(
+        new Float32Array(harmonics.length + 1),
+        Float32Array.of(0, ...harmonics),
+      );
     this.waves = {
+      organ: wave(1, 0.8, 0.6, 0.7, 0, 0.5, 0, 0.6),
+      pulse: wave(1, 0.81, 0.54, 0.25, 0, -0.17, -0.23, -0.2, -0.11),
+      vocal: wave(0.4, 0.5, 1, 0.9, 0.35, 0.1, 0.12, 0.35, 0.4, 0.2),
+      buzz: wave(1, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55, 0.5, 0.45, 0.4),
       glass: context.createPeriodicWave(
         new Float32Array(10),
         Float32Array.of(0, 1, 0, 0.52, 0, 0.3, 0, 0.18, 0, 0.09),
@@ -324,7 +333,7 @@ export class GrooveAudio {
       const oscillator = context.createOscillator();
       if (this.waves[wave]) oscillator.setPeriodicWave(this.waves[wave]);
       else oscillator.type = wave;
-      const offset = index ? patch.octave * 12 : 0;
+      const offset = index ? patch.octave * 12 + (patch.interval ?? 0) : 0;
       const glide = Math.min(gate, params.glide * 0.34);
       oscillator.frequency.setValueAtTime(
         hz((glide ? glideFrom : note) + offset),
@@ -343,6 +352,21 @@ export class GrooveAudio {
       return oscillator;
     });
     const sources = [...oscillators];
+    if (patch.fmDepth > 0) {
+      const modulator = context.createOscillator();
+      const depth = context.createGain();
+      modulator.frequency.value = hz(note) * patch.fmRatio;
+      const amount = hz(note) * patch.fmDepth * 4;
+      depth.gain.setValueAtTime(amount, time);
+      depth.gain.exponentialRampToValueAtTime(
+        Math.max(levelFloor, amount * patch.fmHold),
+        time + 0.04 + params.decay * 0.6,
+      );
+      modulator.connect(depth);
+      oscillators.forEach((oscillator) => depth.connect(oscillator.frequency));
+      path.nodes.push(depth);
+      sources.push(modulator);
+    }
     if (params.noise > 0) {
       const noise = context.createBufferSource();
       noise.buffer = this.noise;

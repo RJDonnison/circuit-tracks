@@ -22,7 +22,7 @@ import {
   patchCount,
   patchName,
   sampleCount,
-  sampleNames,
+  drumName,
   synthMacros,
   upgradeSoundMacros,
 } from "./sounds.js";
@@ -635,7 +635,7 @@ function soundPageCount() {
 
 function sampleName(index) {
   return index < sampleCount
-    ? sampleNames[index]
+    ? drumName(index, pack)
     : samples[index - sampleCount]?.name;
 }
 
