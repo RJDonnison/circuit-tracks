@@ -13,6 +13,8 @@ import {
 const parts = newSession();
 const controls = new Map();
 const pads = [];
+const grid = document.querySelector(".pads");
+const noteKeys = "asdfghjkzxcvbnm,";
 const encoders = [];
 const status = document.querySelector("#view-description");
 const colors = [
@@ -68,6 +70,7 @@ let viewLock = false;
 let stepPage = 0;
 let patternPage = 0;
 let selectedStep = 0;
+let focusedPad = 0;
 let slots = Array(8).fill(0);
 let copying = false;
 let clearing = false;
@@ -142,7 +145,7 @@ async function play() {
     await enableAudio();
     transport.bpm = bpm;
     transport.start();
-    report("Playing. Space stops playback.");
+    report("Playing. Press Play again to stop.");
     render();
     requestAnimationFrame(follow);
   } catch {
@@ -332,16 +335,9 @@ function control(container, name, label, action, secondary = "") {
   if (secondary) {
     const sub = document.createElement("small");
     sub.textContent = secondary;
-    sub.setAttribute("aria-hidden", "true");
-    button.append(sub);
-  }
-  if (secondary) {
-    button.setAttribute(
-      "aria-label",
-      /^[a-z]/i.test(label)
-        ? `${label} ${secondary}${name === label ? "" : ` · ${name}`}`
-        : `${name} · ${secondary}`,
-    );
+    button.append(" ", sub);
+    if (!/^[a-z]/i.test(label))
+      button.setAttribute("aria-label", `${name} · ${secondary}`);
   }
   button.disabled = !action;
   if (action) button.addEventListener("click", action);
@@ -372,6 +368,44 @@ for (const [index, label] of [
   input.max = "1";
   input.step = "0.01";
   input.disabled = index === 7 || index === 8;
+  let drag = null;
+  function adjust(next) {
+    const previous = input.value;
+    input.valueAsNumber =
+      Math.round(Math.max(0, Math.min(1, next)) * 100) / 100;
+    if (input.value !== previous)
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  input.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    if (drag) return;
+    input.focus({ preventScroll: true });
+    input.setPointerCapture(event.pointerId);
+    drag = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      value: input.valueAsNumber,
+      moved: false,
+    };
+  });
+  input.addEventListener("pointermove", (event) => {
+    if (drag?.id !== event.pointerId) return;
+    if (Math.hypot(drag.x - event.clientX, drag.y - event.clientY) >= 3)
+      drag.moved = true;
+    if (drag.moved) adjust(drag.value + (drag.y - event.clientY) / 120);
+  });
+  input.addEventListener("pointerup", (event) => {
+    if (drag?.id !== event.pointerId || drag.moved) return;
+    const { top, height } = dial.getBoundingClientRect();
+    const position = (event.clientY - top) / height;
+    if (position >= 0 && position < 0.4) adjust(drag.value + 0.05);
+    if (position > 0.6 && position <= 1) adjust(drag.value - 0.05);
+  });
+  input.addEventListener("lostpointercapture", (event) => {
+    if (drag?.id === event.pointerId) drag = null;
+  });
   const caption = document.createElement("span");
   caption.textContent = label;
   encoder.append(dial, input, caption);
@@ -392,7 +426,7 @@ for (const [index, label] of [
         pattern().steps[selectedStep].macros[index - 1] = value;
       else parts[track].settings[index - 1] = value;
     }
-    dial.style.rotate = `${value * 270 - 135}deg`;
+    dial.style.setProperty("--angle", `${value * 270 - 135}deg`);
     applyMaster();
   });
   document.querySelector(".encoders").append(encoder);
@@ -545,17 +579,86 @@ tracks.forEach((label, index) =>
 );
 
 for (let index = 0; index < 32; index++) {
+  if (index % 8 === 0) {
+    const row = document.createElement("div");
+    row.setAttribute("role", "row");
+    grid.append(row);
+  }
+  const cell = document.createElement("div");
+  cell.setAttribute("role", "gridcell");
   const pad = document.createElement("button");
   pad.type = "button";
+  pad.addEventListener("focus", () => {
+    pads[focusedPad].tabIndex = -1;
+    focusedPad = index;
+    pad.tabIndex = 0;
+  });
   pad.addEventListener("click", (event) => {
     if (!pad.dataset.direct || event.detail === 0) pressPad(index);
   });
   pad.addEventListener("pointerdown", (event) => {
     if (pad.dataset.direct && event.button === 0) pressPad(index);
   });
-  document.querySelector(".pads").append(pad);
+  cell.append(pad);
+  grid.lastElementChild.append(cell);
   pads.push(pad);
 }
+
+grid.addEventListener("keydown", (event) => {
+  const index = pads.indexOf(event.target);
+  if (
+    index < 0 ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.altKey ||
+    event.metaKey ||
+    event.shiftKey
+  )
+    return;
+  const { key } = event;
+  const rowStart = index - (index % 8);
+  if (key === "Home" || key === "End") {
+    event.preventDefault();
+    const range = event.ctrlKey
+      ? pads.slice()
+      : pads.slice(rowStart, rowStart + 8);
+    if (key === "End") range.reverse();
+    range.find((pad) => !pad.disabled)?.focus();
+    return;
+  }
+  if (event.ctrlKey) return;
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -8, ArrowDown: 8 }[key];
+  if (step) {
+    event.preventDefault();
+    const horizontal = Math.abs(step) === 1;
+    const first = horizontal ? rowStart : 0;
+    const end = horizontal ? rowStart + 8 : pads.length;
+    for (let next = index + step; next >= first && next < end; next += step) {
+      if (!pads[next].disabled) {
+        pads[next].focus();
+        break;
+      }
+    }
+    return;
+  }
+  if (event.repeat && (key === "Enter" || key === " ")) {
+    event.preventDefault();
+    return;
+  }
+  if (!event.repeat && key.toLowerCase() === "p") void play();
+  if (!event.repeat && key.toLowerCase() === "r")
+    controls.get("Record").click();
+  const note = key.length === 1 ? noteKeys.indexOf(key.toLowerCase()) : -1;
+  const playable = mode === "Note" ? note + 16 : note;
+  if (
+    note >= 0 &&
+    pads[playable]?.dataset.direct &&
+    (mode === "Note" || mode === "Expanded")
+  ) {
+    event.preventDefault();
+    if (!event.repeat) pressPad(playable);
+  }
+});
 
 function paintPad(
   index,
@@ -582,6 +685,7 @@ function setActive(name, active) {
 }
 
 function render() {
+  const gridHadFocus = grid.contains(document.activeElement);
   const part = parts[track];
   const current = pattern();
   const step = current.steps[selectedStep];
@@ -636,7 +740,7 @@ function render() {
             part.settings[index - 1] ??
             0);
     input.value = value;
-    dial.style.rotate = `${value * 270 - 135}deg`;
+    dial.style.setProperty("--angle", `${value * 270 - 135}deg`);
   });
   for (let index = 0; index < 32; index++) {
     const pad = pads[index];
@@ -719,6 +823,13 @@ function render() {
       paintPad(index, "", "Unused pad", "dim", { disabled: true });
     }
   }
+  if (pads[focusedPad].disabled) {
+    focusedPad = pads.findIndex((pad) => !pad.disabled);
+    if (gridHadFocus) pads[focusedPad]?.focus();
+  }
+  pads.forEach((pad, index) => {
+    pad.tabIndex = index === focusedPad ? 0 : -1;
+  });
 }
 
 function paintStepValue(index, step, current) {
@@ -774,16 +885,11 @@ tempo.addEventListener("input", () => {
 tempo.addEventListener("change", () => {
   if (!tempo.value || !tempo.validity.valid) tempo.value = bpm;
 });
-document.addEventListener("keydown", (event) => {
-  if (
-    event.code === "Space" &&
-    !event.repeat &&
-    !event.target.closest(
-      "button, input, textarea, select, a, [contenteditable]",
-    )
-  ) {
+tempo.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !event.defaultPrevented) {
     event.preventDefault();
-    void play();
+    tempoButton.click();
+    tempoButton.focus();
   }
 });
 render();
