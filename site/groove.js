@@ -1,6 +1,7 @@
 import { GrooveAudio } from "./audio.js";
 import { mountPlayers } from "./players.js";
 import { demoNames, demoProject, soundManifest } from "./library.js";
+import { mountLessons } from "./learn.js";
 import { defaultChannel, defaultEffects, roomNames } from "./mix.js";
 import {
   download,
@@ -1120,6 +1121,7 @@ function render() {
   });
   renderPatchEditor();
   renderMixPanel();
+  refreshLesson({ parts, scenes, recording, arrangementExported });
 }
 
 function paintStepValue(index, step, current) {
@@ -1362,6 +1364,45 @@ let overwrite = null;
 let projectBusy = false;
 let recoveryTimer;
 let touched = false;
+let beforePractice;
+let arrangementExported = false;
+
+const refreshLesson = mountLessons({
+  start() {
+    if (projectBusy || starting) {
+      report(
+        "Wait for the current operation to finish before starting practice.",
+      );
+      return false;
+    }
+    beforePractice = snapshot();
+    touched = true;
+    clearTimeout(recoveryTimer);
+    saveRecovery(beforePractice);
+    arrangementExported = false;
+    const practice = demoProject(0, 0, true);
+    practice.bpm = 112;
+    for (const part of practice.parts) part.patterns[0] = newPattern();
+    resetPracticePanel();
+    restoreProject(practice);
+    return true;
+  },
+  exit() {
+    resetPracticePanel();
+    restoreProject(beforePractice);
+    beforePractice = null;
+    arrangementExported = false;
+    report("Returned to your previous project.");
+  },
+});
+
+function resetPracticePanel() {
+  transport?.stop();
+  mode = "Note";
+  track = patternPage = 0;
+  recording = shifted = clearing = copying = viewLock = false;
+  startPoint = null;
+}
 
 function showProjects() {
   projectTools.open = true;
@@ -1382,6 +1423,10 @@ packSelect.addEventListener("change", () => {
 });
 document.querySelector("#load-demo").addEventListener("click", () => {
   if (projectBusy) return;
+  if (beforePractice) {
+    report("Return to your project before loading a demo.");
+    return;
+  }
   restoreProject(demoProject(pack, Number(demoSelect.value)));
   packStatus.textContent = `Loaded ${demoNames[demoSelect.value]}.`;
 });
@@ -1456,6 +1501,10 @@ function slotKey(slot) {
 
 async function saveSlot() {
   if (projectBusy) return;
+  if (beforePractice) {
+    projectStatus("Download a backup to keep this practice project.");
+    return;
+  }
   const slot = projectSlot.value;
   const key = slotKey(slot);
   const state = snapshot();
@@ -1486,6 +1535,10 @@ projectSlot.addEventListener("change", () => {
 document.querySelector("#save-slot").addEventListener("click", saveSlot);
 document.querySelector("#load-slot").addEventListener("click", async () => {
   if (projectBusy) return;
+  if (beforePractice) {
+    projectStatus("Return to your project before loading a slot.");
+    return;
+  }
   projectBusy = true;
   overwrite = null;
   const slot = projectSlot.value;
@@ -1514,6 +1567,10 @@ document.querySelector("#restore").addEventListener("change", async (event) => {
   const file = event.target.files[0];
   event.target.value = "";
   if (!file || projectBusy) return;
+  if (beforePractice) {
+    projectStatus("Return to your project before restoring a backup.");
+    return;
+  }
   projectBusy = true;
   try {
     if (file.size > 5_000_000) throw new Error("Backup too large.");
@@ -1527,14 +1584,19 @@ document.querySelector("#restore").addEventListener("change", async (event) => {
   }
 });
 
+function saveRecovery(project) {
+  writeProject("recovery", project).catch(() => {
+    projectMessage.textContent =
+      "Session recovery could not be saved. Download a backup.";
+  });
+}
+
 function recoverSoon() {
+  if (beforePractice) return;
   touched = true;
   clearTimeout(recoveryTimer);
   recoveryTimer = setTimeout(() => {
-    writeProject("recovery", snapshot()).catch(() => {
-      projectMessage.textContent =
-        "Session recovery could not be saved. Download a backup.";
-    });
+    saveRecovery(snapshot());
   }, 550);
 }
 for (const event of ["click", "input", "keydown"]) {
@@ -1556,6 +1618,7 @@ exportButton.addEventListener("click", async () => {
   const bars = document.querySelector("#export-bars");
   if (!bars.reportValidity() || !bars.value) return;
   const state = snapshot();
+  const practiceAtExport = beforePractice;
   const arranged =
     document.querySelector("#export-arrangement").value === "scenes";
   const sections = arranged
@@ -1584,6 +1647,15 @@ exportButton.addEventListener("click", async () => {
       wav(output, Number(document.querySelector("#export-bits").value)),
     );
     projectStatus("Stereo WAV downloaded.");
+    if (
+      practiceAtExport &&
+      practiceAtExport === beforePractice &&
+      arranged &&
+      sections.length >= 2
+    ) {
+      arrangementExported = true;
+      refreshLesson({ parts, scenes, recording, arrangementExported });
+    }
   } catch {
     projectStatus("Could not render that arrangement. Try fewer bars.");
   } finally {

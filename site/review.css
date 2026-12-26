@@ -207,6 +207,10 @@ main { margin-block: clamp(12px, 5vh, 64px); }
 .control-help summary { cursor: pointer; width: fit-content; }
 .control-help summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .readout { max-width: 75%; text-align: end; }
+.exercise { margin-bottom: 12px; }
+.exercise h2 { margin: 0; font-size: 1.125rem; }
+#learn-tools video { display: block; margin-block: 12px; width: min(100%, 640px); background: #151613; border-radius: 6px; }
+#learn-tools a { margin-inline: .5em; }
 @media (max-width: 620px) {
   .utility .key, .tracks { min-height: 26px; }
   .pad { min-height: 28px; }

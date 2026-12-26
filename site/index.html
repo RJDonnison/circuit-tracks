@@ -12,6 +12,14 @@
 </head>
 <body>
   <main>
+    <section id="exercise" class="sound-tools exercise" aria-labelledby="exercise-title" hidden>
+      <h2 id="exercise-title" tabindex="-1"></h2>
+      <p id="exercise-task"></p>
+      <p><strong>On Circuit Tracks:</strong> <span id="exercise-hardware"></span></p>
+      <p id="exercise-status" role="status"></p>
+      <button type="button" id="exercise-next" disabled>Next exercise</button>
+      <button type="button" id="exercise-exit">Return to my project</button>
+    </section>
     <figure>
       <div class="instrument" data-direction="readout">
         <div class="nameplate">
@@ -44,6 +52,25 @@
         </details>
       </figcaption>
     </figure>
+    <details class="sound-tools" id="learn-tools">
+      <summary>Learn Groove &amp; Circuit Tracks</summary>
+      <p>Build a beat, add a bassline, vary a pattern, arrange two scenes and export a song. Practise on the instrument above, with a Circuit Tracks equivalent for each exercise.</p>
+      <button type="button" id="start-practice">Start practice</button>
+      <a href="https://userguides.novationmusic.com/hc/en-gb/sections/25494476168082-Circuit-Tracks-User-Guide">Novation Circuit Tracks user guide</a>
+      <video controls preload="none" playsinline aria-label="From beat to song on Groove" src="./groove-walkthrough.mp4">
+        <track default kind="captions" srclang="en" label="English" src="./groove-walkthrough.vtt">
+      </video>
+      <details>
+        <summary>Walkthrough transcript</summary>
+        <ol>
+          <li>Drum 1 and Note: tap steps 1, 5, 9 and 13 to add four kicks.</li>
+          <li>Synth 1 and Note: arm Record, choose a step, then add a note on a lower pad. Repeat on several steps and disarm Record.</li>
+          <li>Patterns: use Duplicate to copy Drum 1 pattern 1 into pattern 2. Add another kick in Note view.</li>
+          <li>Mixer: use Shift and a scene pad to save an arrangement. Switch to the other drum pattern and save a second scene.</li>
+          <li>Projects &amp; export: choose Saved scenes in pad order and export a stereo WAV.</li>
+        </ol>
+      </details>
+    </details>
     <details class="sound-tools">
       <summary>Mixer &amp; effects</summary>
       <div class="patch-fields" id="mix-fields"></div>
