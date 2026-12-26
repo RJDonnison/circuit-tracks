@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import {
+  drumTicks,
+  mutate,
   newPattern,
+  padNote,
+  pressGate,
   newSession,
   noteAt,
   patternOrder,
@@ -8,6 +12,8 @@ import {
   sceneDuration,
   stepDuration,
   Transport,
+  upgradeRates,
+  rates,
 } from "../site/sequencer.js";
 
 assert.equal(noteAt(0, -1, [0, 2, 4, 7, 9]), 48);
@@ -96,3 +102,39 @@ try {
 } finally {
   sceneTransport.stop();
 }
+
+// Upper keyboard rows are higher, and every row starts on the root.
+assert.equal(padNote(0, 0, -1), 48);
+assert.equal(padNote(1, 0, -1), 60);
+assert.equal(padNote(0, 7, -1), padNote(1, 0, -1));
+const chromatic = Array.from({ length: 12 }, (_, index) => index);
+assert.equal(padNote(0, 1, 0, chromatic), 62);
+assert.equal(padNote(1, 1, 0, chromatic), 61);
+assert.equal(padNote(1, 0, 0, chromatic), null);
+assert.equal(padNote(2, 0, 0, chromatic), 72);
+
+assert.equal(pressGate(1, 4), 4);
+assert.equal(pressGate(4, 4), 23 / 6);
+assert.equal(pressGate(19 / 6, 4), 4);
+assert.equal(pressGate(1 / 6, 1), 1);
+assert.equal(pressGate(0.77, 16), 16);
+
+const shuffled = newPattern();
+shuffled.steps.forEach((step, index) => (step.velocity = index / 32));
+mutate(shuffled, () => 0);
+const order = shuffled.steps.map((step) => Math.round(step.velocity * 32));
+assert.notDeepEqual(order.slice(0, 16), [...Array(16).keys()]);
+assert.deepEqual(
+  order.slice(0, 16).sort((a, b) => a - b),
+  [...Array(16).keys()],
+);
+assert.deepEqual(order.slice(16), [...Array(32).keys()].slice(16));
+
+assert.deepEqual(drumTicks({ micro: 0, retrigger: 2 }), [0, 3]);
+assert.deepEqual(drumTicks({ micro: 3, retrigger: 1, ticks: [1, 5] }), [1, 5]);
+
+const old = newSession();
+old[0].patterns[0].rate = 7;
+upgradeRates(old);
+assert.equal(rates[old[0].patterns[0].rate], 1 / 4);
+assert.equal(rates[7], 1 / 3);
