@@ -51,13 +51,14 @@
         <details class="tool-panel control-help">
           <summary>Keyboard &amp; dial controls</summary>
           <div class="tool-body">
+            <label><input id="performance-shortcuts" type="checkbox" checked> Enable performance shortcuts</label>
             <dl class="shortcut-list">
-              <dt>Move or trigger a pad</dt>
-              <dd>Arrow keys to move; <kbd>Enter</kbd> or <kbd>Space</kbd> to trigger.</dd>
-              <dt>Play or record</dt>
-              <dd>With the pad grid focused, <kbd>P</kbd> starts or stops and <kbd>R</kbd> arms or disarms recording.</dd>
+              <dt>Transport &amp; tracks</dt>
+              <dd><kbd>Space</kbd> plays or stops from the pads or page background. <kbd>P</kbd> also toggles playback, <kbd>R</kbd> arms recording, and <kbd>1</kbd>–<kbd>8</kbd> select tracks from left to right.</dd>
               <dt>Play notes</dt>
-              <dd>In Note or Expanded Note, use <kbd>A S D F G H J K</kbd> and <kbd>Z X C V B N M ,</kbd>. On a drum track, use <kbd>A S D F</kbd>.</dd>
+              <dd>In Note or Expanded Note, use <kbd>A S D F G H J K</kbd> and <kbd>Z X C V B N M ,</kbd> for the first two playable rows. On a drum track, use <kbd>A S D F</kbd>. No pad focus needed.</dd>
+              <dt>Navigate without shortcuts</dt>
+              <dd>Arrow keys still move between focused pads; <kbd>Enter</kbd> triggers a pad. With shortcuts off, <kbd>Space</kbd> also triggers the focused pad. Forms and video keep their normal keys.</dd>
               <dt>Adjust a dial</dt>
               <dd>Drag up or down, or tap the top or bottom to nudge. With a dial focused, use the arrow keys or <kbd>Home</kbd> and <kbd>End</kbd>. The master Filter is off at the centre; left cuts highs and right cuts lows.</dd>
               <dt>Tempo, swing and click</dt>
@@ -65,7 +66,7 @@
             </dl>
           </div>
         </details>
-        <p id="pad-keys" hidden>Use arrow keys to move, Enter or Space to trigger a pad, P for playback, and R to arm recording. See Keyboard &amp; dial controls for more.</p>
+        <p id="pad-keys" hidden>Use arrow keys to move and Enter to trigger a pad. See Keyboard &amp; dial controls for performance shortcuts.</p>
       </figcaption>
     </figure>
     <details class="tool-panel sound-tools" id="learn-tools">

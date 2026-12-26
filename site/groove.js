@@ -48,6 +48,7 @@ const controls = new Map();
 const pads = [];
 const grid = document.querySelector(".pads");
 const noteKeys = "asdfghjkzxcvbnm,";
+const performanceShortcuts = document.querySelector("#performance-shortcuts");
 const encoders = [];
 const status = document.querySelector("#view-description");
 const colors = [
@@ -912,22 +913,51 @@ control(
       report(
         quantized ? "Record quantization on." : "Record quantization off.",
       );
-    } else {
-      recording = !recording;
-      report(
-        recording
-          ? "Record armed. Select a step or play the pads during playback."
-          : "Record off.",
-      );
-    }
-    render();
+      render();
+    } else toggleRecord();
   },
   "Quantise",
 ).classList.add("record");
 control(".right-rail", "Play", "▶", play).classList.add("play");
+function toggleRecord() {
+  recording = !recording;
+  report(
+    recording
+      ? "Record armed. Select a step or play the pads during playback."
+      : "Record off.",
+  );
+  render();
+}
+
+try {
+  performanceShortcuts.checked =
+    localStorage.getItem("groove-performance-shortcuts") !== "off";
+} catch {}
+function updateShortcutLabels() {
+  for (const [name, keys] of [
+    ["Play", "Space P"],
+    ["Record", "R"],
+    ...tracks.map((name, index) => [name, String(index + 1)]),
+  ]) {
+    const key = controls.get(name);
+    if (performanceShortcuts.checked)
+      key.setAttribute("aria-keyshortcuts", keys);
+    else key.removeAttribute("aria-keyshortcuts");
+  }
+}
+performanceShortcuts.addEventListener("change", () => {
+  updateShortcutLabels();
+  try {
+    localStorage.setItem(
+      "groove-performance-shortcuts",
+      performanceShortcuts.checked ? "on" : "off",
+    );
+  } catch {}
+});
 tracks.forEach((label, index) =>
   control(".tracks", label, label, () => changeTrack(index)),
 );
+updateShortcutLabels();
 
 for (let index = 0; index < 32; index++) {
   if (index % 8 === 0) {
@@ -996,9 +1026,44 @@ grid.addEventListener("keydown", (event) => {
     event.preventDefault();
     return;
   }
-  if (!event.repeat && key.toLowerCase() === "p") void play();
-  if (!event.repeat && key.toLowerCase() === "r")
-    controls.get("Record").click();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (
+    !performanceShortcuts.checked ||
+    main.inert ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  )
+    return;
+
+  const target = event.target;
+  if (
+    target.closest(
+      "input, select, textarea, [contenteditable], audio, video, dialog, a, summary",
+    )
+  )
+    return;
+  const { key } = event;
+  const button = target.closest("button");
+  if (button && !button.closest(".instrument")) return;
+  const run = (action) => {
+    event.preventDefault();
+    if (!event.repeat) action();
+  };
+  if (
+    key === "p" ||
+    key === "P" ||
+    (key === " " && (!button || grid.contains(button)))
+  )
+    return run(play);
+  if (key === "r" || key === "R") return run(toggleRecord);
+  if (/^[1-8]$/.test(key)) return run(() => changeTrack(Number(key) - 1));
+
   const note = key.length === 1 ? noteKeys.indexOf(key.toLowerCase()) : -1;
   const playable = mode === "Note" ? note + 16 : note;
   if (
@@ -1006,8 +1071,7 @@ grid.addEventListener("keydown", (event) => {
     pads[playable]?.dataset.direct &&
     (mode === "Note" || mode === "Expanded")
   ) {
-    event.preventDefault();
-    if (!event.repeat) pressPad(playable);
+    run(() => pressPad(playable));
   }
 });
 
