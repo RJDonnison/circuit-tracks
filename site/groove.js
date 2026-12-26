@@ -54,11 +54,7 @@ const toolPanels = [
 const toolButtons = [
   ...toolWorkspace.querySelectorAll(".tool-switcher button"),
 ];
-const layoutChoices = [
-  ...document.querySelectorAll('[name="workspace-layout"]'),
-];
 const closeToolButton = document.querySelector("#close-tool");
-const viewTool = document.querySelector("#view-tool");
 const soundsTool = document.querySelector("#sounds-tool");
 const helpTool = document.querySelector("#help-tool");
 let activeTool = null;
@@ -66,7 +62,6 @@ let toolOpener = null;
 
 function syncToolButtons() {
   for (const button of [
-    viewTool,
     soundsTool,
     helpTool,
     ...toolButtons,
@@ -100,24 +95,10 @@ function openTool(id, opener, focus) {
 function closeTool() {
   const opener = toolOpener;
   openTool(null);
-  (opener?.hidden ? controls.get("Mixer") : opener)?.focus();
+  opener?.focus();
 }
 
-function setLayout(layout) {
-  main.dataset.layout = layout;
-  for (const choice of layoutChoices) choice.checked = choice.value === layout;
-  if (layout === "sidebar" && !activeTool) openTool("mix-tools");
-}
-
-const reviewURL = new URL(location.href);
-for (const choice of layoutChoices) {
-  choice.addEventListener("change", () => {
-    setLayout(choice.value);
-    reviewURL.searchParams.set("layout", choice.value);
-    history.replaceState(history.state, "", reviewURL);
-  });
-}
-for (const button of [viewTool, soundsTool, helpTool, ...toolButtons]) {
+for (const button of [soundsTool, helpTool, ...toolButtons]) {
   button.addEventListener("click", () => {
     openTool(button.getAttribute("aria-controls"), button);
   });
@@ -1215,7 +1196,6 @@ function render() {
   const playing = Boolean(transport?.timer);
   chainButton.hidden = mode !== "Mixer";
   chainButton.setAttribute("aria-pressed", choosingScenes);
-  viewTool.hidden = !["Mixer", "FX", "Sidechain"].includes(mode);
   controls
     .get("Projects")
     .setAttribute("aria-controls", shifted ? "pack-tools" : "project-tools");
@@ -2030,7 +2010,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) flushRecovery();
 });
 window.addEventListener("pagehide", flushRecovery);
-setLayout(reviewURL.searchParams.get("layout") === "dock" ? "dock" : "sidebar");
+if (matchMedia("(min-width: 1240px)").matches) openTool("mix-tools");
 const recoveryReady = readProject("recovery")
   .then(pendingRecovery, (error) => {
     const pending = pendingRecovery();

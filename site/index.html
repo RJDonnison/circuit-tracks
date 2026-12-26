@@ -11,23 +11,7 @@
     <script src="./groove.js" type="module"></script>
   </head>
   <body>
-    <main class="workspace" data-layout="sidebar" inert>
-      <fieldset class="workspace-layout">
-        <legend>Compare workspaces</legend>
-        <label
-          ><input
-            type="radio"
-            name="workspace-layout"
-            value="sidebar"
-            checked
-          /><span>Sidebar</span></label
-        >
-        <label
-          ><input type="radio" name="workspace-layout" value="dock" /><span
-            >Dock</span
-          ></label
-        >
-      </fieldset>
+    <main class="workspace" inert>
       <header class="session-bar tool-panel">
         <div class="capture">
           <div class="session-actions">
@@ -64,6 +48,22 @@
           <p id="capture-status" role="status"></p>
         </div>
         <div class="session-actions session-tools">
+          <button type="button" id="chain-scenes" aria-pressed="false" hidden>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path
+                d="m8 12 4-4m-5 2-2 2a2.8 2.8 0 0 0 4 4l2-2m-2-8 2-2a2.8 2.8 0 0 1 4 4l-2 2"
+              />
+            </svg>
+            Chain scenes
+          </button>
           <button
             type="button"
             id="sounds-tool"
@@ -175,40 +175,6 @@
               >
             </div>
             <figcaption>
-              <div class="view-actions">
-                <button
-                  type="button"
-                  class="view-tool"
-                  id="chain-scenes"
-                  aria-pressed="false"
-                  hidden
-                >
-                  Chain scenes
-                </button>
-                <button
-                  type="button"
-                  class="view-tool"
-                  id="view-tool"
-                  aria-controls="mix-tools"
-                  aria-expanded="false"
-                  hidden
-                >
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 20 20"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="1.5"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  >
-                    <path
-                      d="M3 5h5m4 0h5M3 10h9m4 0h1M3 15h2m4 0h8M9 3v4m4 1v4m-7 1v4"
-                    />
-                  </svg>
-                  Mix controls
-                </button>
-              </div>
               <span id="view-description" role="status"
                 >Press Play, then tap the top pads to edit the beat.</span
               >
