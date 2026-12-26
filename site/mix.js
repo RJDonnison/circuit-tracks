@@ -1,5 +1,5 @@
-export const defaultChannel = () => ({
-  level: 1,
+export const defaultChannel = (index = 0) => ({
+  level: index < 8 ? 100 / 127 : 1,
   pan: 0,
   delay: 0,
   reverb: 0,
@@ -41,28 +41,52 @@ export class Mix {
     this.channels = Array.from({ length: 10 }, () => {
       const input = context.createGain();
       const volume = context.createGain();
+      const mute = context.createGain();
       const duck = context.createGain();
       const pan = context.createStereoPanner();
       const delay = context.createGain();
       const room = context.createGain();
-      input.connect(volume).connect(duck).connect(pan);
+      input.connect(volume).connect(mute).connect(duck).connect(pan);
       pan.connect(output);
       pan.connect(delay).connect(this.delay);
       pan.connect(room).connect(this.room);
-      return { input, volume, duck, pan, delay, room };
+      return {
+        input,
+        mute: mute.gain,
+        duck,
+        parameters: {
+          level: volume.gain,
+          pan: pan.pan,
+          delay: delay.gain,
+          reverb: room.gain,
+        },
+      };
     });
   }
 
-  setChannel(index, state, time = this.context.currentTime) {
-    const channel = this.channels[index];
-    channel.volume.gain.setTargetAtTime(
-      state.muted ? 0 : state.level,
-      time,
-      0.006,
-    );
-    channel.pan.pan.setTargetAtTime(state.pan, time, 0.012);
-    channel.delay.gain.setTargetAtTime(state.delay * 0.55, time, 0.012);
-    channel.room.gain.setTargetAtTime(state.reverb * 0.55, time, 0.012);
+  setMute(index, muted, time = this.context.currentTime, reset = false) {
+    const { mute } = this.channels[index];
+    if (reset) mute.cancelScheduledValues(time);
+    mute.setTargetAtTime(muted ? 0 : 1, time, 0.006);
+  }
+
+  setParameter(
+    index,
+    key,
+    value,
+    time = this.context.currentTime,
+    reset = false,
+  ) {
+    const parameter = this.channels[index].parameters[key];
+    if (reset) parameter.cancelScheduledValues(time);
+    const amount = key === "delay" || key === "reverb" ? value * 0.55 : value;
+    parameter.setTargetAtTime(amount, time, key === "level" ? 0.006 : 0.012);
+  }
+
+  setChannel(index, state, time, reset = false) {
+    this.setMute(index, state.muted, time, reset);
+    for (const key of Object.keys(this.channels[index].parameters))
+      this.setParameter(index, key, state[key], time, reset);
   }
 
   setEffects(settings, bpm) {

@@ -232,6 +232,8 @@ let mixPan = false;
 let fxType = "delay";
 let clickLevel = 1;
 let clearedAutomation = false;
+const clearTravel = new Map();
+let resetPan = null;
 // Root keys laid out like a piano: black keys above white.
 const rootPads = {
   1: 1,
@@ -280,10 +282,10 @@ chainButton.addEventListener("click", () => {
   render();
 });
 
-function applyMix(time) {
+function applyMix() {
   if (!audio) return;
   for (const [index, state] of channels.entries()) {
-    audio.mix.setChannel(index, state, time);
+    audio.mix.setChannel(index, state, undefined, true);
   }
 }
 
@@ -304,8 +306,8 @@ function launchScene(index, time) {
     part.queued = null;
     slots[track] = part.chain[0];
     channels[track].muted = scene.mutes[track];
+    audio?.mix.setMute(track, channels[track].muted, time);
   }
-  applyMix(time);
   activeScene = index;
   queuedScene = null;
 }
@@ -393,6 +395,8 @@ function triggerStep(
   tieLength,
   random = Math.random,
 ) {
+  for (const [key, value] of Object.entries(step.mix ?? {}))
+    engine.mix.setParameter(index, key, value, time);
   if (mixer[index].muted || !step.notes.length || random() >= step.probability)
     return;
   const settings = part.settings.map(
@@ -479,6 +483,7 @@ async function play() {
     transport.boundary = null;
     transport.afterCycle = null;
     audio.mix.resetDuck();
+    applyMix();
     cursor = null;
     render();
     report("Stopped.");
@@ -878,7 +883,7 @@ function pressPad(index) {
     void audition(track, 0, step.sample ?? part.preset);
   } else if (mode === "Mixer" && index < 8) {
     channels[index].muted = !channels[index].muted;
-    applyMix();
+    audio?.mix.setMute(index, channels[index].muted);
     render();
   } else if (mode === "Mixer" && index >= 16) {
     pressScene(index - 16);
@@ -1058,13 +1063,14 @@ function control(container, name, label, action, secondary = "") {
 
 const controlHolds = new Map();
 
-function momentaryControl(name, begin, delay = 400) {
+function momentaryControl(name, begin, delay = 400, chord = false) {
   const button = controls.get(name);
   let skip = false;
   button.addEventListener("pointerdown", (event) => {
     if (event.button !== 0 || controlHolds.has(event.pointerId)) return;
     skip = false;
     const hold = {
+      chord,
       activate() {
         clearTimeout(hold.timer);
         hold.finish ??= begin() ?? (() => {});
@@ -1108,13 +1114,16 @@ for (const [index, label] of [
   input.max = "1";
   input.step = "0.01";
   let drag = null;
+  let movement;
   function adjust(next) {
     const previous = input.value;
     const step = Number(input.step);
     input.valueAsNumber =
       Math.round(Math.max(0, Math.min(1, next)) / step) * step;
-    if (input.value !== previous)
+    movement = drag ? next - drag.value : undefined;
+    if (input.value !== previous || (clearing && movement))
       input.dispatchEvent(new Event("input", { bubbles: true }));
+    movement = undefined;
   }
   function finish() {
     if (!clearedAutomation) return;
@@ -1181,7 +1190,21 @@ for (const [index, label] of [
   encoder.append(dial, input, led, caption);
   input.addEventListener("input", () => {
     if (input.disabled) return;
-    knob(index).set(Number(input.value));
+    const binding = knob(index);
+    const next = input.valueAsNumber;
+    if (clearing && binding.clear) {
+      const travel =
+        movement ?? (clearTravel.get(index) ?? 0) + next - binding.value;
+      clearTravel.set(index, travel);
+      if (
+        !clearedAutomation &&
+        ((binding.reset && travel > 0) || travel <= -0.199)
+      ) {
+        binding.clear(travel > 0);
+        clearedAutomation = true;
+        clearTravel.clear();
+      }
+    } else binding.set(next);
     renderKnob(index);
     applyMaster();
     renderMixPanel();
@@ -1236,24 +1259,57 @@ function knob(index) {
       pan: "Pan",
       level: "Level",
     };
+    const automation = `${number}:${key}`;
     return {
       label: `${shortTrack(number)} ${suffix[key]}`,
       color:
-        key === "pan"
-          ? channel.pan < 0
-            ? "#94baf2"
-            : channel.pan > 0
-              ? "#f2a9cf"
-              : "#f4f3e9"
-          : { delay: "#f4b294", reverb: "#fbebc9", level: colors[number] }[key],
+        recording && automationLeds.has(automation)
+          ? "#ff9297"
+          : key === "pan" && resetPan === number
+            ? "#d1a5f2"
+            : key === "pan"
+              ? channel.pan < 0
+                ? "#94baf2"
+                : channel.pan > 0
+                  ? "#f2a9cf"
+                  : "#f4f3e9"
+              : { delay: "#f4b294", reverb: "#fbebc9", level: colors[number] }[
+                  key
+                ],
       intensity: key === "pan" ? Math.abs(channel.pan) : channel[key],
       value: key === "pan" ? (channel.pan + 1) / 2 : channel[key],
+      ...(key === "level" && {
+        step: 1 / 127,
+        text: `${Math.round(channel.level * 127)} / 127`,
+      }),
+      reset: key === "pan",
+      clear: (clockwise) => {
+        if (clockwise) {
+          resetPan = number;
+          channel.pan = 0;
+          audio?.mix.setParameter(number, "pan", 0);
+          report(`${shortTrack(number)} pan centred.`);
+        } else {
+          clearPatternAutomation(number, key, "mix");
+          audio?.mix.setParameter(number, key, channel[key], undefined, true);
+          report(`${shortTrack(number)} ${suffix[key]} automation cleared.`);
+        }
+      },
       set: (value) => {
-        if (key === "pan")
-          channel.pan = clearing ? 0 : Math.round((value * 2 - 1) * 100) / 100;
-        else channel[key] = value;
-        if (clearing && key === "pan") clearedAutomation = true;
-        applyMix();
+        resetPan = null;
+        const next =
+          key === "pan" ? Math.round((value * 2 - 1) * 100) / 100 : value;
+        channel[key] = next;
+        audio?.mix.setParameter(number, key, next);
+        if (recording) {
+          const position = transport?.recordingPosition(number, quantized);
+          const step =
+            parts[number].patterns[position?.slot ?? slots[number]].steps[
+              position?.index ?? (number === track ? selectedStep : 0)
+            ];
+          (step.mix ??= {})[key] = next;
+          automationLeds.add(automation);
+        }
       },
     };
   }
@@ -1274,29 +1330,33 @@ function knob(index) {
     (locking ? step.macros[slot] : undefined) ?? part.settings[slot];
   return {
     label: `${index} ${name}`,
-    color: recording && automationLeds.has(index) ? "#ff9297" : colors[track],
+    color:
+      recording && automationLeds.has(`${track}:${slot}`)
+        ? "#ff9297"
+        : colors[track],
     value,
+    clear: () => {
+      clearPatternAutomation(track, slot, "macros");
+      report(`${name} automation cleared.`);
+    },
     set: (next) => {
-      if (clearing) {
-        // Turning a knob down with Clear on removes its automation.
-        if (next < value) {
-          for (const item of pattern().steps) delete item.macros[slot];
-          clearedAutomation = true;
-          report(`${name} automation cleared.`);
-        }
-        return;
-      }
       const position =
         recording && transport?.timer && held?.kind !== "step"
           ? transport.recordingPosition(track, quantized)
           : null;
-      if (recording) automationLeds.add(index);
+      if (recording) automationLeds.add(`${track}:${slot}`);
       if (position)
         part.patterns[position.slot].steps[position.index].macros[slot] = next;
       else if (locking) step.macros[slot] = next;
       else part.settings[slot] = next;
     },
   };
+}
+
+function clearPatternAutomation(index, key, kind) {
+  for (const step of parts[index].patterns[slots[index]].steps)
+    delete step[kind]?.[key];
+  automationLeds.delete(`${index}:${key}`);
 }
 
 function renderKnob(index) {
@@ -1307,6 +1367,7 @@ function renderKnob(index) {
   input.value = binding.value;
   caption.textContent = binding.label;
   if (index === 9) describeFilter(input);
+  else if (binding.text) input.setAttribute("aria-valuetext", binding.text);
   else if (!tempoField.hidden && index > 0 && index < 3)
     input.setAttribute("aria-valuetext", `${index === 1 ? bpm : swing}`);
   else input.removeAttribute("aria-valuetext");
@@ -1402,6 +1463,7 @@ control(
       return;
     }
     dropHold();
+    clearTravel.clear();
     clearing = !clearing;
     copying = false;
     render();
@@ -1560,29 +1622,40 @@ function toggleRecord() {
 let heldShift = false;
 let heldClear = false;
 
-momentaryControl("Shift", () => {
-  heldShift = true;
-  updateShift();
-  return () => {
-    heldShift = false;
+momentaryControl(
+  "Shift",
+  () => {
+    heldShift = true;
     updateShift();
-  };
-});
+    return () => {
+      heldShift = false;
+      updateShift();
+    };
+  },
+  400,
+  true,
+);
 
 for (const name of ["Clear", "Duplicate"]) {
-  momentaryControl(name, () => {
-    if (shifted) return;
-    dropHold();
-    heldClear = clearing = name === "Clear";
-    copying = name === "Duplicate";
-    copySource = null;
-    render();
-    return () => {
-      heldClear = clearing = copying = false;
+  momentaryControl(
+    name,
+    () => {
+      if (shifted) return;
+      dropHold();
+      clearTravel.clear();
+      heldClear = clearing = name === "Clear";
+      copying = name === "Duplicate";
       copySource = null;
       render();
-    };
-  });
+      return () => {
+        heldClear = clearing = copying = false;
+        copySource = null;
+        render();
+      };
+    },
+    400,
+    true,
+  );
 }
 
 momentaryControl(
@@ -1627,7 +1700,8 @@ document.addEventListener(
   "pointerdown",
   (event) => {
     for (const [pointer, heldControl] of controlHolds)
-      if (pointer !== event.pointerId) heldControl.activate();
+      if (pointer !== event.pointerId && heldControl.chord)
+        heldControl.activate();
   },
   true,
 );
@@ -2289,7 +2363,9 @@ const mixControls = [
   input.addEventListener("input", () => {
     channels[track][key] =
       key === "muted" ? input.checked : input.valueAsNumber;
-    applyMix();
+    if (key === "muted") audio?.mix.setMute(track, input.checked);
+    else if (key !== "duck")
+      audio?.mix.setParameter(track, key, channels[track][key]);
     render();
   });
   return { key, input };
@@ -2935,8 +3011,10 @@ function renderArrangement(state, sections, lengths, tail = 0) {
       ...channel,
       muted: arrangement.mutes[index] ?? channel.muted,
     }));
-    for (const [index, channel] of mixer.entries())
-      engine.mix.setChannel(index, channel, start);
+    for (const [index, channel] of mixer.entries()) {
+      if (section === 0) engine.mix.setChannel(index, channel, start);
+      else engine.mix.setMute(index, channel.muted, start);
+    }
     for (const [index, part] of state.parts.entries()) {
       const chain = arrangement.chains[index];
       let time = start;

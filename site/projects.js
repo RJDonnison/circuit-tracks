@@ -69,7 +69,14 @@ const validStep = (step) =>
   record(step.macros) &&
   Object.entries(step.macros).every(
     ([key, value]) => /^[0-7]$/.test(key) && unit(value),
-  );
+  ) &&
+  (step.mix === undefined ||
+    (record(step.mix) &&
+      Object.entries(step.mix).every(([key, value]) =>
+        key === "pan"
+          ? between(value, -1, 1)
+          : ["level", "delay", "reverb"].includes(key) && unit(value),
+      )));
 const validPattern = (pattern) =>
   record(pattern) &&
   integer(pattern.start, 0, 31) &&
