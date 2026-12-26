@@ -46,12 +46,14 @@
         <label>Swing <input id="swing" type="number" min="20" max="80" value="50"> %</label>
       </div>
       <figcaption>
+        <button type="button" id="chain-scenes" aria-pressed="false" hidden>Chain scenes</button>
         <span id="view-description" role="status">Press Play to hear the starter beat, or tap a pad to play.</span>
         <details class="control-help">
           <summary>Keyboard &amp; dial controls</summary>
           <p id="pad-keys">In the pad grid, use the arrow keys to move and Enter or Space to trigger a pad. P starts or stops playback. R arms or disarms recording.</p>
           <p>In Note and Expanded Note, use A S D F G H J K and Z X C V B N M , to play the first 16 note pads. On drum tracks, use A S D F.</p>
           <p>Drag dials up or down, or tap the top or bottom to nudge the value. With a dial focused, use the arrow keys or Home and End.</p>
+          <p>The master Filter is off at the centre. Turn it left to cut highs or right to cut lows.</p>
           <p>Tempo opens the tempo and swing controls. With Shift lit, tap Tempo at least three times to set the BPM, or press Clear to toggle the metronome.</p>
         </details>
       </figcaption>
@@ -96,7 +98,7 @@
         <button type="button" id="save-slot">Save slot</button>
         <button type="button" id="backup">Download backup</button>
         <label>Restore backup <input type="file" id="restore" accept=".json,application/json"></label>
-        <label>Arrangement <select id="export-arrangement"><option value="current">Current patterns</option><option value="scenes">Saved scenes in pad order</option></select></label>
+        <label>Arrangement <select id="export-arrangement"><option value="current">Current patterns</option><option value="scenes">Saved scenes in pad order</option><option value="chain">Selected scene chain</option></select></label>
         <label>Bars per arrangement <input type="number" id="export-bars" min="1" max="16" value="4"></label>
         <label>WAV bit depth <select id="export-bits"><option>16</option><option>24</option></select></label>
         <button type="button" id="render-wav">Export stereo WAV</button>

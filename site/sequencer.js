@@ -127,6 +127,7 @@ export class Transport {
     this.timer = null;
     this.revision = 0;
     this.boundary = null;
+    this.afterCycle = null;
   }
 
   start() {
@@ -137,6 +138,7 @@ export class Transport {
       patternIndex: 0,
       position: 0,
       order: [],
+      cycleDone: false,
       frames: [],
       current: null,
     }));
@@ -172,8 +174,23 @@ export class Transport {
       }
       const lane = this.lanes[track];
       if (lane.nextTime >= now + 0.065) break;
-      if (track === 0 && lane.position >= lane.order.length && this.boundary) {
-        const apply = this.boundary;
+      const completesCycle = (item, index) =>
+        item.order.length > 0 &&
+        item.position >= item.order.length &&
+        item.patternIndex === this.parts[index].chain.length - 1;
+      const manual =
+        track === 0 && lane.position >= lane.order.length && this.boundary;
+      const chained =
+        !this.boundary &&
+        this.afterCycle &&
+        this.lanes.every(
+          (item, index) =>
+            item.cycleDone ||
+            (item.nextTime <= lane.nextTime + 0.000001 &&
+              completesCycle(item, index)),
+        );
+      if (manual || chained) {
+        const apply = manual || this.afterCycle;
         this.boundary = null;
         apply(lane.nextTime);
         for (const item of this.lanes) {
@@ -182,11 +199,13 @@ export class Transport {
           item.step = 0;
           item.patternIndex = 0;
           item.order = [];
+          item.cycleDone = false;
         }
         this.revision++;
       }
       const part = this.parts[track];
       if (lane.position >= lane.order.length) {
+        if (completesCycle(lane, track)) lane.cycleDone = true;
         if (part.queued) {
           part.chain = part.queued;
           part.queued = null;
@@ -251,4 +270,20 @@ export class Transport {
         : Math.min(5, Math.floor((elapsed / frame.duration) * 6)),
     };
   }
+}
+
+export function sceneDuration(parts, chains, bpm, swing) {
+  return Math.max(
+    ...parts.map((part, track) => {
+      let duration = 0;
+      let step = 0;
+      for (const slot of chains[track]) {
+        const pattern = part.patterns[slot];
+        const length = patternOrder(pattern, () => 0).length;
+        for (let index = 0; index < length; index++)
+          duration += stepDuration(bpm, pattern.rate, swing, step++);
+      }
+      return duration;
+    }),
+  );
 }

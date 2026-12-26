@@ -99,10 +99,20 @@ export function validProject(project) {
     (project.swing === undefined || integer(project.swing, 20, 80)) &&
     unit(project.volume) &&
     unit(project.filter) &&
+    (project.bipolarFilter === undefined || project.bipolarFilter === true) &&
     integer(project.octave, -3, 2) &&
     list(project.parts, 8, validPart) &&
     list(project.channels, 10, validChannel) &&
     list(project.scenes, 16, validScene) &&
+    (project.sceneChain === undefined ||
+      (Array.isArray(project.sceneChain) &&
+        project.sceneChain.length <= 16 &&
+        project.sceneChain.every(
+          (scene, index) =>
+            integer(scene, 0, 15) &&
+            project.scenes[scene] !== null &&
+            (index === 0 || scene === project.sceneChain[index - 1] + 1),
+        ))) &&
     record(effects) &&
     integer(effects.delay, 0, delayBeats.length - 1) &&
     integer(effects.reverb, 0, roomNames.length - 1) &&

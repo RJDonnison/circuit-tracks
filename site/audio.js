@@ -89,10 +89,13 @@ export class GrooveAudio {
     this.context = context;
     this.output = context.createGain();
     this.filter = context.createBiquadFilter();
-    this.filter.frequency.value = 20000;
+    this.highpass = context.createBiquadFilter();
+    this.highpass.type = "highpass";
+    this.setMasterFilter(0.5, true);
     this.output.gain.value = 0.72;
     this.mix = new Mix(context, this.filter);
     this.filter
+      .connect(this.highpass)
       .connect(this.mix.compressor)
       .connect(this.output)
       .connect(context.destination);
@@ -127,6 +130,20 @@ export class GrooveAudio {
 
   async resume() {
     if (this.context.state !== "running") await this.context.resume();
+  }
+
+  setMasterFilter(value, immediate = false) {
+    const low =
+      value < 0.5 ? 150 * 133 ** (value * 2) : this.context.sampleRate / 2;
+    const high = value > 0.5 ? 10 * 350 ** ((value - 0.5) * 2) : 0;
+    if (immediate) {
+      this.filter.frequency.value = low;
+      this.highpass.frequency.value = high;
+    } else {
+      const now = this.context.currentTime;
+      this.filter.frequency.setTargetAtTime(low, now, 0.015);
+      this.highpass.frequency.setTargetAtTime(high, now, 0.015);
+    }
   }
 
   setSamples(samples) {

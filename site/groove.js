@@ -33,6 +33,7 @@ import {
   patternOrder,
   playbackStep,
   stepDuration,
+  sceneDuration,
   emptyStep,
   newPattern,
   directions,
@@ -121,7 +122,7 @@ let starting = false;
 let audio;
 let transport;
 let volume = 0.72;
-let filter = 1;
+let filter = 0.5;
 let bpm = 124;
 let swing = 50;
 let metronome = false;
@@ -131,6 +132,21 @@ const effects = defaultEffects();
 const scenes = Array(16).fill(null);
 let activeScene = null;
 let queuedScene = null;
+let sceneChain = [];
+let choosingScenes = false;
+let firstScene = null;
+const chainButton = document.querySelector("#chain-scenes");
+
+chainButton.addEventListener("click", () => {
+  choosingScenes = !choosingScenes;
+  firstScene = null;
+  report(
+    choosingScenes
+      ? "Choose the first saved scene, then the last."
+      : "Scene selection cancelled.",
+  );
+  render();
+});
 
 function applyMix(time) {
   if (!audio) return;
@@ -162,6 +178,20 @@ function launchScene(index, time) {
   queuedScene = null;
 }
 
+function nextChainedScene(time) {
+  const next = (sceneChain.indexOf(activeScene) + 1) % sceneChain.length;
+  launchScene(sceneChain[next], time);
+}
+
+function queueScene(index) {
+  if (transport)
+    transport.afterCycle = sceneChain.length > 1 ? nextChainedScene : null;
+  if (transport?.timer) {
+    queuedScene = index;
+    transport.boundary = (time) => launchScene(index, time);
+  } else launchScene(index);
+}
+
 function selectScene(index) {
   if (clearing) {
     scenes[index] = null;
@@ -171,6 +201,10 @@ function selectScene(index) {
       transport.boundary = null;
       queuedScene = null;
     }
+    if (sceneChain.includes(index)) {
+      sceneChain = [];
+      if (transport) transport.afterCycle = null;
+    }
     report(`Scene ${index + 1} cleared.`);
   } else if (shifted) {
     scenes[index] = {
@@ -178,15 +212,32 @@ function selectScene(index) {
       mutes: channels.slice(0, 8).map((channel) => channel.muted),
     };
     report(`Scene ${index + 1} saved.`);
-  } else if (scenes[index]) {
-    if (transport?.timer) {
-      queuedScene = index;
-      transport.boundary = (time) => launchScene(index, time);
-      report(`Scene ${index + 1} queued.`);
+  } else if (choosingScenes) {
+    if (!scenes[index]) {
+      report(`Save scene ${index + 1} before using it in a chain.`);
+    } else if (firstScene === null) {
+      firstScene = index;
+      report(`First scene: ${index + 1}. Choose the other end of the chain.`);
     } else {
-      launchScene(index);
-      report(`Scene ${index + 1} loaded.`);
+      const start = Math.min(firstScene, index);
+      const end = Math.max(firstScene, index);
+      const range = scenes.slice(start, end + 1);
+      if (range.includes(null))
+        report("Save every scene between the two pads first.");
+      else {
+        sceneChain = range.map((_, offset) => start + offset);
+        choosingScenes = false;
+        firstScene = null;
+        queueScene(start);
+        report(
+          `Scenes ${sceneChain.map((scene) => scene + 1).join(" → ")}${transport?.timer ? " queued." : " ready."}`,
+        );
+      }
     }
+  } else if (scenes[index]) {
+    sceneChain = [];
+    queueScene(index);
+    report(`Scene ${index + 1} ${transport?.timer ? "queued" : "loaded"}.`);
   } else
     report(
       `Scene ${index + 1} is empty. Shift + scene saves the current arrangement.`,
@@ -275,7 +326,7 @@ function applyMaster() {
   if (!audio) return;
   const now = audio.context.currentTime;
   audio.output.gain.setTargetAtTime(volume, now, 0.015);
-  audio.filter.frequency.setTargetAtTime(150 * 133 ** filter, now, 0.015);
+  audio.setMasterFilter(filter);
 }
 
 async function play() {
@@ -284,6 +335,7 @@ async function play() {
     transport.stop();
     if (queuedScene != null) launchScene(queuedScene);
     transport.boundary = null;
+    transport.afterCycle = null;
     audio.mix.resetDuck();
     cursor = null;
     render();
@@ -294,6 +346,7 @@ async function play() {
   try {
     await enableAudio();
     transport.bpm = bpm;
+    if (sceneChain.length) queueScene(sceneChain[0]);
     transport.start();
     report("Playing. Press Play again to stop.");
     render();
@@ -615,8 +668,10 @@ for (const [index, label] of [
   input.addEventListener("input", () => {
     const value = Number(input.value);
     if (index === 0) volume = value;
-    else if (index === 9) filter = value;
-    else {
+    else if (index === 9) {
+      filter = value;
+      describeFilter(input);
+    } else {
       const position =
         recording && transport?.timer
           ? transport.recordingPosition(track, quantized)
@@ -959,12 +1014,24 @@ function setActive(name, active) {
   button.setAttribute("aria-pressed", active);
 }
 
+function describeFilter(input) {
+  const amount = Math.round((filter - 0.5) * 200);
+  input.setAttribute(
+    "aria-valuetext",
+    amount === 0
+      ? "Off"
+      : `${amount < 0 ? "Low-pass" : "High-pass"} ${Math.abs(amount)}%`,
+  );
+}
+
 function render() {
   const gridHadFocus = grid.contains(document.activeElement);
   const part = parts[track];
   const current = pattern();
   const step = current.steps[selectedStep];
   const playing = Boolean(transport?.timer);
+  chainButton.hidden = mode !== "Mixer";
+  chainButton.setAttribute("aria-pressed", choosingScenes);
   setActive("Note", mode === "Note" || mode === "Expanded");
   setActive("Preset", mode === "Preset" || mode === "Sample Flip");
   setActive("Mixer", mode === "Mixer");
@@ -1020,6 +1087,7 @@ function render() {
             part.settings[index - 1] ??
             0);
     input.value = value;
+    if (index === 9) describeFilter(input);
     dial.style.setProperty("--angle", `${value * 270 - 135}deg`);
     if (index > 0 && index < 9) {
       const label = part.patch
@@ -1077,13 +1145,17 @@ function render() {
           : activeScene === scene
             ? "active"
             : scenes[scene]
-              ? "saved"
+              ? firstScene === scene
+                ? "chain start"
+                : sceneChain.includes(scene)
+                  ? "chained"
+                  : "saved"
               : "empty";
       paintPad(
         index,
         `${scene + 1}`,
         `Scene ${scene + 1} · ${state}`,
-        `scene ${state === "queued" ? "queued" : state === "active" ? "selected" : state === "empty" ? "dim" : ""}`,
+        `scene ${state === "queued" ? "queued" : state === "active" ? "selected" : state === "empty" ? "dim" : ""}${state === "chained" || state === "chain start" ? " edit-step" : ""}`,
         { pressed: state === "active" },
       );
     } else if (mode === "FX" && index < 24) {
@@ -1557,12 +1629,14 @@ function snapshot() {
     swing,
     volume,
     filter,
+    bipolarFilter: true,
     octave,
     scaleName,
     parts: parts.map((part) => ({ ...part, queued: null })),
     channels,
     effects,
     scenes,
+    sceneChain,
     slot: projectSlot.value,
   });
 }
@@ -1575,6 +1649,7 @@ function restoreProject(project) {
   const previousBpm = bpm;
   if (playing) transport.stop();
   if (transport) transport.boundary = null;
+  if (transport) transport.afterCycle = null;
   audio?.mix.resetDuck();
   const state = structuredClone(project);
   selectPack(state.pack ?? 0);
@@ -1582,8 +1657,12 @@ function restoreProject(project) {
   parts.splice(0, 8, ...state.parts);
   channels.splice(0, 10, ...state.channels);
   scenes.splice(0, 16, ...state.scenes);
+  sceneChain = state.sceneChain ?? [];
+  choosingScenes = false;
+  firstScene = null;
   for (const key of Object.keys(effects)) effects[key] = state.effects[key];
   ({ bpm, volume, filter, octave, scaleName } = state);
+  if (!state.bipolarFilter) filter /= 2;
   swing = state.swing ?? 50;
   swingField.value = swing;
   if (playing) bpm = previousBpm;
@@ -1603,7 +1682,10 @@ function restoreProject(project) {
     transport.bpm = bpm;
     transport.swing = swing;
   }
-  if (playing) transport.start();
+  if (playing) {
+    if (sceneChain.length) queueScene(sceneChain[0]);
+    transport.start();
+  }
   render();
 }
 
@@ -1731,34 +1813,53 @@ readProject("recovery")
   });
 
 const exportButton = document.querySelector("#render-wav");
+const exportChoice = document.querySelector("#export-arrangement");
+const exportBars = document.querySelector("#export-bars");
+exportChoice.addEventListener("change", () => {
+  exportBars.disabled = exportChoice.value === "chain";
+});
 exportButton.addEventListener("click", async () => {
-  const bars = document.querySelector("#export-bars");
-  if (!bars.reportValidity() || !bars.value) return;
+  const choice = exportChoice.value;
+  if (choice !== "chain" && (!exportBars.reportValidity() || !exportBars.value))
+    return;
   const state = snapshot();
   const practiceAtExport = beforePractice;
-  const arranged =
-    document.querySelector("#export-arrangement").value === "scenes";
-  const sections = arranged
-    ? state.scenes.filter(Boolean)
-    : [
-        {
-          chains: state.parts.map((part) => part.chain),
-          mutes: state.channels.map((channel) => channel.muted),
-        },
-      ];
-  const length = (bars.valueAsNumber * 240) / state.bpm;
-  if (!sections.length || length * sections.length > 180) {
+  const arranged = choice !== "current";
+  const sections =
+    choice === "chain"
+      ? state.sceneChain.map((index) => state.scenes[index])
+      : arranged
+        ? state.scenes.filter(Boolean)
+        : [
+            {
+              chains: state.parts.map((part) => part.chain),
+              mutes: state.channels.map((channel) => channel.muted),
+            },
+          ];
+  const lengths = sections.map(({ chains }) =>
+    choice === "chain"
+      ? sceneDuration(state.parts, chains, state.bpm, state.swing)
+      : (exportBars.valueAsNumber * 240) / state.bpm,
+  );
+  if (
+    !sections.length ||
+    lengths.reduce((total, length) => total + length, 0) > 180
+  ) {
     projectStatus(
       sections.length
-        ? "Reduce the number of bars to export under three minutes."
-        : "Save a scene in the Mixer first.",
+        ? choice === "chain"
+          ? "Choose a shorter scene chain to export under three minutes."
+          : "Reduce the number of bars to export under three minutes."
+        : choice === "chain"
+          ? "Choose a scene chain in the Mixer first."
+          : "Save a scene in the Mixer first.",
     );
     return;
   }
   exportButton.disabled = true;
   projectStatus("Rendering stereo WAV…");
   try {
-    const output = await renderArrangement(state, sections, length, 3);
+    const output = await renderArrangement(state, sections, lengths, 3);
     download(
       "groove-arrangement.wav",
       wav(output, Number(document.querySelector("#export-bits").value)),
@@ -1774,7 +1875,11 @@ exportButton.addEventListener("click", async () => {
       refreshLesson({ parts, scenes, recording, arrangementExported });
     }
   } catch {
-    projectStatus("Could not render that arrangement. Try fewer bars.");
+    projectStatus(
+      choice === "chain"
+        ? "Could not render that arrangement. Try a shorter scene chain."
+        : "Could not render that arrangement. Try fewer bars.",
+    );
   } finally {
     exportButton.disabled = false;
   }
@@ -1790,7 +1895,7 @@ loopButton.addEventListener("click", async () => {
   loopButton.disabled = true;
   packStatus.textContent = "Rendering loop…";
   try {
-    const output = await renderArrangement(state, [section], 240 / state.bpm);
+    const output = await renderArrangement(state, [section], [240 / state.bpm]);
     download(`groove-${name}.wav`, wav(output, 16));
     packStatus.textContent = "Loop WAV downloaded.";
   } catch {
@@ -1800,26 +1905,27 @@ loopButton.addEventListener("click", async () => {
   }
 });
 
-function renderArrangement(state, sections, length, tail = 0) {
+function renderArrangement(state, sections, lengths, tail = 0) {
   const rate = 44100;
-  const context = new OfflineAudioContext(
-    2,
-    Math.ceil(rate * (length * sections.length + tail)),
-    rate,
-  );
+  const total = lengths.reduce((sum, length) => sum + length, tail);
+  const context = new OfflineAudioContext(2, Math.ceil(rate * total), rate);
   const engine = new GrooveAudio(context, state.pack ?? 0);
   engine.setSamples(state.samples);
   engine.output.gain.value = state.volume;
-  engine.filter.frequency.value = 150 * 133 ** state.filter;
+  engine.setMasterFilter(
+    state.bipolarFilter ? state.filter : state.filter / 2,
+    true,
+  );
   engine.mix.setEffects(state.effects, state.bpm);
   let seed = 42;
   const random = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
+  let end = 0;
   for (const [section, arrangement] of sections.entries()) {
-    const start = section * length;
-    const end = start + length;
+    const start = end;
+    end += lengths[section];
     const mixer = state.channels.map((channel, index) => ({
       ...channel,
       muted: arrangement.mutes[index] ?? channel.muted,

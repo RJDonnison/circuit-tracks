@@ -166,6 +166,8 @@ h1 { font-size: clamp(1.5rem, 4vw, 2.75rem); line-height: 1.05; letter-spacing: 
 .pad.scene.queued { color: #221a10; background: #edbd7c; }
 .pad.dim { color: #aeb5a8; background: #272b28; }
 figcaption { margin-block: 12px 20px; }
+#chain-scenes { margin-inline-end: .75rem; margin-block-end: .4rem; min-height: 32px; font: inherit; }
+#chain-scenes[aria-pressed="true"] { color: #def4a9; }
 figcaption, footer { color: var(--quiet); font-size: .875rem; }
 footer { padding-block: 14px 24px; border-top: 1px solid #3a3c34; align-items: start; }
 footer nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }
