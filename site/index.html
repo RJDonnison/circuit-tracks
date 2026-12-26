@@ -174,7 +174,31 @@
                 %</label
               >
             </div>
-            <figcaption>
+            <figcaption class="tool-panel">
+              <div class="board-actions">
+                <button type="button" id="hold-pad" aria-pressed="false" hidden>
+                  Hold pad
+                </button>
+                <button
+                  type="button"
+                  id="latch-shift"
+                  aria-pressed="false"
+                  hidden
+                >
+                  Latch Shift
+                </button>
+                <button type="button" id="cancel-save" hidden>
+                  Cancel save
+                </button>
+                <button
+                  type="button"
+                  id="apply-update"
+                  class="tool-primary"
+                  hidden
+                >
+                  Save and reload to update
+                </button>
+              </div>
               <span id="view-description" role="status"
                 >Press Play, then tap the top pads to edit the beat.</span
               >
@@ -289,8 +313,8 @@
                   </dd>
                   <dt>Turn a dial</dt>
                   <dd>
-                    Drag, scroll, or tap up or down. Use arrows, <kbd>Home</kbd> or
-                    <kbd>End</kbd> with focus.
+                    Drag, scroll, or tap up or down. Use arrows,
+                    <kbd>Home</kbd> or <kbd>End</kbd> with focus.
                   </dd>
                 </dl>
               </div>
@@ -403,9 +427,6 @@
                   </div>
                 </details>
                 <p id="offline-status"></p>
-                <button type="button" id="apply-update" hidden>
-                  Save and reload to update
-                </button>
               </div>
             </section>
             <section
