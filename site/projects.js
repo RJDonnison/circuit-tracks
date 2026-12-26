@@ -118,6 +118,7 @@ export function validProject(project) {
     unit(project.volume) &&
     unit(project.filter) &&
     (project.bipolarFilter === undefined || project.bipolarFilter === true) &&
+    (project.bipolarDrumEQ === undefined || project.bipolarDrumEQ === true) &&
     integer(project.octave, -3, 2) &&
     (project.root === undefined || integer(project.root, 0, 11)) &&
     list(project.parts, 8, validPart) &&

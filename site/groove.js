@@ -16,7 +16,9 @@ import {
 } from "./projects.js";
 import {
   drumMacros,
+  factoryMacros,
   filters,
+  hasFactoryPatch,
   makePatch,
   modulation,
   packNames,
@@ -25,6 +27,7 @@ import {
   sampleCount,
   sampleNames,
   synthMacros,
+  upgradeSoundMacros,
   voiceModes,
   waves,
 } from "./sounds.js";
@@ -514,15 +517,18 @@ function selectPattern(index) {
   changeTrack(target);
 }
 
+function setTrackPreset(part, index) {
+  part.preset = index;
+  if (!part.patch) return;
+  part.patch = makePatch(index, pack);
+  part.settings = part.patch.macros.map((key) => part.patch.values[key]);
+}
+
 function pressPad(index) {
   const part = parts[track];
   if (mode === "Preset") {
     const choice = soundPage * 32 + index;
-    part.preset = choice;
-    if (track < 4) {
-      part.patch = makePatch(choice, pack);
-      part.settings = part.patch.macros.map((key) => part.patch.values[key]);
-    }
+    setTrackPreset(part, choice);
     report(track < 4 ? part.patch.name : sampleName(choice));
     render();
     void audition(track, part.note, part.patch ?? choice);
@@ -633,7 +639,7 @@ function control(container, name, label, action, secondary = "") {
 
 for (const [index, label] of [
   "Volume",
-  ...synthMacros.slice(0, 8).map(([, label], index) => `${index + 1} ${label}`),
+  ...factoryMacros.map(([, label], index) => `${index + 1} ${label}`),
   "Filter",
 ].entries()) {
   const encoder = document.createElement("label");
@@ -687,23 +693,24 @@ for (const [index, label] of [
   caption.textContent = label;
   encoder.append(dial, input, caption);
   input.addEventListener("input", () => {
+    if (input.disabled) return;
     const value = Number(input.value);
     if (index === 0) volume = value;
     else if (index === 9) {
       filter = value;
       describeFilter(input);
     } else {
+      const part = parts[track];
+      const slot = part.patch ? index - 1 : drumMacros[index - 1][0];
       const position =
         recording && transport?.timer
           ? transport.recordingPosition(track, quantized)
           : null;
       if (position)
-        parts[track].patterns[position.slot].steps[position.index].macros[
-          index - 1
-        ] = value;
+        part.patterns[position.slot].steps[position.index].macros[slot] = value;
       else if (shifted || recording)
-        pattern().steps[selectedStep].macros[index - 1] = value;
-      else parts[track].settings[index - 1] = value;
+        pattern().steps[selectedStep].macros[slot] = value;
+      else part.settings[slot] = value;
     }
     dial.style.setProperty("--angle", `${value * 270 - 135}deg`);
     applyMaster();
@@ -1099,21 +1106,29 @@ function render() {
   document.querySelector("#readout-view").textContent =
     `${tracks[track]} / ${context} · P${slots[track] + 1}`;
   encoders.forEach(({ dial, input, caption }, index) => {
+    const macro = index > 0 && index < 9;
+    const drum = macro && !part.patch ? drumMacros[index - 1] : null;
+    const slot = part.patch ? index - 1 : drum?.[0];
+    input.disabled = macro && slot === undefined;
     const value =
       index === 0
         ? volume
         : index === 9
           ? filter
-          : ((shifted || recording ? step.macros[index - 1] : undefined) ??
-            part.settings[index - 1] ??
+          : ((shifted || recording ? step.macros[slot] : undefined) ??
+            part.settings[slot] ??
             0);
     input.value = value;
     if (index === 9) describeFilter(input);
     dial.style.setProperty("--angle", `${value * 270 - 135}deg`);
-    if (index > 0 && index < 9) {
+    if (macro) {
+      const key = part.patch?.macros[slot];
+      const [factoryKey, factoryLabel] = factoryMacros[index - 1];
       const label = part.patch
-        ? synthMacros.find(([key]) => key === part.patch.macros[index - 1])[1]
-        : drumMacros[index - 1];
+        ? key === factoryKey
+          ? factoryLabel
+          : synthMacros.find(([name]) => name === key)[1]
+        : (drum?.[1] ?? "—");
       caption.textContent = `${index} ${label}`;
     }
   });
@@ -1624,7 +1639,18 @@ function selectPack(index) {
 }
 
 packSelect.addEventListener("change", () => {
-  selectPack(Number(packSelect.value));
+  const next = Number(packSelect.value);
+  if (projectBusy || next === pack) {
+    packSelect.value = pack;
+    return;
+  }
+  const synths = parts.filter((part) => part.patch);
+  const factory = synths.filter((part) => hasFactoryPatch(part, pack));
+  selectPack(next);
+  for (const part of factory) setTrackPreset(part, part.preset);
+  report(
+    `${packNames[pack]} loaded.${factory.length < synths.length ? " Edited patches kept." : ""}`,
+  );
   render();
 });
 document.querySelector("#load-demo").addEventListener("click", () => {
@@ -1656,6 +1682,7 @@ function snapshot() {
     volume,
     filter,
     bipolarFilter: true,
+    bipolarDrumEQ: true,
     octave,
     scaleName,
     root,
@@ -1679,6 +1706,9 @@ function restoreProject(project) {
   if (transport) transport.afterCycle = null;
   audio?.mix.resetDuck();
   const state = structuredClone(project);
+  if (!state.bipolarDrumEQ) {
+    for (const part of state.parts) upgradeSoundMacros(part);
+  }
   selectPack(state.pack ?? 0);
   applySamples(state.samples);
   players.forEach((player, index) => player.restore(state.players?.[index]));

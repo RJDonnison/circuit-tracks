@@ -55,7 +55,7 @@ export function newSession() {
       preset: index < 4 ? index : index - 4,
       settings: patch
         ? patch.macros.map((key) => patch.values[key])
-        : [0.5, 0, 0.75, 0, 0.94, 0.03, 0.18, 0],
+        : [0.5, 0, 0.75, 0, 0.5, 0.03, 0.18, 0],
       muted: false,
       note: index ? 60 : 48,
     };

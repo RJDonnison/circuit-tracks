@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { makeKit } from "../site/audio.js";
 import {
+  factoryMacros,
+  hasFactoryPatch,
   makePatch,
   packNames,
   patchCount,
+  patchName,
   patchValues,
   sampleNames,
+  upgradeSoundMacros,
 } from "../site/sounds.js";
 import { demoNames, demoProject, soundManifest } from "../site/library.js";
 import { validProject } from "../site/projects.js";
@@ -28,21 +32,31 @@ for (const sample of first) {
   assert(sample.every((x) => Number.isFinite(x) && Math.abs(x) <= 1));
   assert(sample.some((x) => Math.abs(x) > 0.05));
 }
+const kits = [];
 for (const [bank, name] of packNames.entries()) {
   const kit = makeKit(context, bank);
+  kits.push(kit.map((buffer) => buffer.getChannelData(0)));
   assert.equal(kit.length, 64);
   assert(
     kit.every((buffer) =>
       buffer.getChannelData(0).some((x) => Math.abs(x) > 0.05),
     ),
   );
-  if (bank) assert.notDeepEqual(kit[0].getChannelData(0), first[0]);
+  const names = new Set();
   for (let index = 0; index < patchCount; index++) {
     const patch = makePatch(index, bank);
+    names.add(patch.name);
+    assert.equal(patch.name, patchName(index, bank));
+    assert(
+      Object.values(patch.values).every(
+        (value) => Number.isFinite(value) && value >= 0 && value <= 1,
+      ),
+    );
     assert.equal(new Set(patch.macros).size, 8);
     assert.deepEqual(patchValues(patch, []), patch.values);
     assert.equal(patchValues(patch, [0])[patch.macros[0]], 0);
   }
+  assert.equal(names.size, patchCount);
   for (const demo of demoNames.keys()) {
     assert(validProject(demoProject(bank, demo)));
     assert(validProject(demoProject(bank, demo, true)));
@@ -52,7 +66,64 @@ for (const [bank, name] of packNames.entries()) {
     208,
   );
 }
+for (let index = 0; index < sampleNames.length; index++) {
+  assert.equal(
+    new Set(kits.map((kit) => kit[index].length)).size,
+    packNames.length,
+  );
+}
+for (let index = 0; index < patchCount; index++) {
+  const timbres = packNames.map((_, bank) => {
+    const { waveA, waveB, octave, filter, values } = makePatch(index, bank);
+    return JSON.stringify([waveA, waveB, octave, filter, values]);
+  });
+  assert.equal(new Set(timbres).size, packNames.length);
+}
 const parts = newSession();
+assert(hasFactoryPatch(parts[0], 0));
+const legacy = structuredClone(parts[0]);
+legacy.patch.macros.splice(2, 2, "attack", "release");
+legacy.settings[2] = 0.3;
+legacy.settings[3] = 0.4;
+const legacyStep = legacy.patterns[0].steps[0];
+legacyStep.macros[3] = 0.9;
+const toneBefore = patchValues(legacy.patch, legacy.settings);
+upgradeSoundMacros(legacy);
+assert.deepEqual(
+  legacy.patch.macros,
+  factoryMacros.map(([key]) => key),
+);
+assert.deepEqual(patchValues(legacy.patch, legacy.settings), toneBefore);
+assert.deepEqual(legacyStep.macros, { 2: 0.9 });
+
+const automated = structuredClone(parts[0]);
+automated.patch.macros.splice(2, 2, "attack", "release");
+automated.patterns[0].steps[0].macros[2] = 0;
+const automatedBefore = structuredClone(automated);
+upgradeSoundMacros(automated);
+assert.deepEqual(automated, automatedBefore);
+
+const oldDrum = structuredClone(parts[4]);
+oldDrum.settings[4] = 0.94;
+oldDrum.patterns[0].steps[0].macros[4] = 0.25;
+upgradeSoundMacros(oldDrum);
+assert.equal(oldDrum.settings[4], 0.47);
+assert.equal(oldDrum.patterns[0].steps[0].macros[4], 0.125);
+
+const legacyFactory = structuredClone(parts[0]);
+legacyFactory.patch.macros.splice(2, 2, "attack", "release");
+legacyFactory.settings = legacyFactory.patch.macros.map(
+  (key) => legacyFactory.patch.values[key],
+);
+upgradeSoundMacros(legacyFactory);
+assert(hasFactoryPatch(legacyFactory, 2));
+const stock = demoProject(3, 0).parts[0];
+assert(hasFactoryPatch(stock, 3));
+stock.settings[0] = 0;
+assert(!hasFactoryPatch(stock, 3));
+stock.settings[0] = stock.patch.values[stock.patch.macros[0]];
+stock.patch.waveA = "sine";
+assert(!hasFactoryPatch(stock, 3));
 parts[4].patterns[0].steps[0].sample = 7;
 assert.equal(parts[4].patterns[0].steps[1].sample, null);
 assert.equal(parts[4].preset, 0);

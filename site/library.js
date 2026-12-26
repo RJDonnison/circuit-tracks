@@ -100,6 +100,7 @@ export function demoProject(pack, demo, loop = false) {
     volume: 0.7,
     filter: 0.5,
     bipolarFilter: true,
+    bipolarDrumEQ: true,
     octave: -1,
     scaleName: "Minor",
     parts,

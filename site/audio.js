@@ -390,8 +390,7 @@ export class GrooveAudio {
   }
 
   triggerDrum(track, settings, sample, time, velocity, fromTransport) {
-    const [pitch, start, decay, attack, cutoff, resonance, punch, drive] =
-      settings;
+    const [pitch, start, decay, attack, eq, resonance, punch, drive] = settings;
     const source = this.context.createBufferSource();
     const index = sample ?? track - 4;
     source.buffer =
@@ -400,11 +399,12 @@ export class GrooveAudio {
         : (this.samples?.[index - sampleCount] ?? this.kit(track - 4));
     const playbackRate = 2 ** ((pitch - 0.5) * 2);
     source.playbackRate.value = playbackRate;
+    const lowpass = eq <= 0.5;
     const path = this.voicePath(
       track,
-      150 * 130 ** cutoff,
+      lowpass ? 150 * 130 ** (eq * 2) : 10 * (350 ** (eq * 2 - 1) - 1),
       resonance,
-      "lowpass",
+      lowpass ? "lowpass" : "highpass",
       drive,
     );
     path.offset = source.buffer.duration * start * 0.8;
