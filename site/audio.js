@@ -173,7 +173,7 @@ export class GrooveAudio {
     this.kit = makeKit(this.context, pack, true);
   }
 
-  voicePath(cutoff, resonance, type, drive) {
+  voicePath(track, cutoff, resonance, type, drive) {
     const context = this.context;
     const filter = context.createBiquadFilter();
     const level = context.createGain();
@@ -188,6 +188,7 @@ export class GrooveAudio {
       filter.connect(shaper).connect(level);
       nodes.push(shaper);
     } else filter.connect(level);
+    level.connect(this.channels[track]);
     return { filter, level, nodes };
   }
 
@@ -273,30 +274,6 @@ export class GrooveAudio {
     };
   }
 
-  previewPatch(patch) {
-    this.stopPreview();
-    const note = 60;
-    const time = this.context.currentTime + 0.004;
-    this.preview = this.triggerSynth(
-      null,
-      note,
-      note,
-      false,
-      patch,
-      patch.values,
-      time,
-      0.8,
-      0.75,
-      false,
-    );
-  }
-
-  stopPreview() {
-    if (this.preview?.end > this.context.currentTime)
-      this.preview.stop(this.context.currentTime);
-    this.preview = null;
-  }
-
   triggerSynth(
     track,
     note,
@@ -312,6 +289,7 @@ export class GrooveAudio {
     const context = this.context;
     const cutoff = 140 * 130 ** params.cutoff;
     const path = this.voicePath(
+      track,
       cutoff,
       params.resonance,
       patch.filter,
@@ -362,9 +340,8 @@ export class GrooveAudio {
       sources.push(noise);
     }
     const amp = context.createGain();
-    path.level
-      .connect(amp)
-      .connect(track === null ? this.filter : this.channels[track]);
+    path.level.disconnect();
+    path.level.connect(amp).connect(this.channels[track]);
     path.nodes.push(amp);
     if (params.motion > 0) {
       const lfo = context.createOscillator();
@@ -402,7 +379,7 @@ export class GrooveAudio {
       levelFloor,
       time + gate + release,
     );
-    return this.startVoice(
+    this.startVoice(
       path,
       sources,
       time,
@@ -424,12 +401,12 @@ export class GrooveAudio {
     source.playbackRate.value = playbackRate;
     const lowpass = eq <= 0.5;
     const path = this.voicePath(
+      track,
       lowpass ? 150 * 130 ** (eq * 2) : 10 * (350 ** (eq * 2 - 1) - 1),
       resonance,
       lowpass ? "lowpass" : "highpass",
       drive,
     );
-    path.level.connect(this.channels[track]);
     path.offset = source.buffer.duration * start * 0.8;
     const length =
       ((source.buffer.duration - path.offset) / playbackRate) *
