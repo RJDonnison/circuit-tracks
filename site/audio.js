@@ -1,5 +1,6 @@
-import { makePatch, patchValues, sampleNames } from "./sounds.js";
+import { makePatch, patchValues, sampleCount, sampleNames } from "./sounds.js";
 import { Mix } from "./mix.js";
+import { sampleBuffer } from "./samples.js";
 
 const tau = 2 * Math.PI;
 const hz = (note) => 440 * 2 ** ((note - 69) / 12);
@@ -126,6 +127,10 @@ export class GrooveAudio {
 
   async resume() {
     if (this.context.state !== "running") await this.context.resume();
+  }
+
+  setSamples(samples) {
+    this.samples = samples?.map((sample) => sampleBuffer(this.context, sample));
   }
 
   selectPack(pack) {
@@ -352,7 +357,11 @@ export class GrooveAudio {
     const [pitch, start, decay, attack, cutoff, resonance, punch, drive] =
       settings;
     const source = this.context.createBufferSource();
-    source.buffer = this.kit(sample ?? track - 4);
+    const index = sample ?? track - 4;
+    source.buffer =
+      index < sampleCount
+        ? this.kit(index)
+        : (this.samples?.[index - sampleCount] ?? this.kit(track - 4));
     const playbackRate = 2 ** ((pitch - 0.5) * 2);
     source.playbackRate.value = playbackRate;
     const path = this.voicePath(

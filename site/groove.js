@@ -1,7 +1,9 @@
 import { GrooveAudio } from "./audio.js";
+import { mountCapture } from "./capture.js";
 import { mountPlayers } from "./players.js";
 import { demoNames, demoProject, soundManifest } from "./library.js";
 import { mountLessons } from "./learn.js";
+import { customSampleCount, importSample } from "./samples.js";
 import { defaultChannel, defaultEffects, roomNames } from "./mix.js";
 import {
   download,
@@ -107,6 +109,7 @@ let stepPage = 0;
 let patternPage = 0;
 let soundPage = 0;
 let pack = 0;
+let samples = Array(customSampleCount).fill(null);
 let selectedStep = 0;
 let focusedPad = 0;
 let slots = Array(8).fill(0);
@@ -238,6 +241,7 @@ async function enableAudio() {
       new AudioContext({ latencyHint: "interactive" }),
       pack,
     );
+    audio.setSamples(samples);
     transport = new Transport(
       audio,
       parts,
@@ -366,7 +370,16 @@ function soundPageSize() {
 }
 
 function soundPageCount() {
-  return (track < 4 ? patchCount : sampleCount) / soundPageSize();
+  return (
+    (track < 4 ? patchCount : sampleCount) / soundPageSize() +
+    Number(track >= 4 && samples.some(Boolean))
+  );
+}
+
+function sampleName(index) {
+  return index < sampleCount
+    ? sampleNames[index]
+    : samples[index - sampleCount]?.name;
 }
 
 function chooseMode(next) {
@@ -432,7 +445,7 @@ function pressPad(index) {
       part.patch = makePatch(choice, pack);
       part.settings = part.patch.macros.map((key) => part.patch.values[key]);
     }
-    report(track < 4 ? part.patch.name : sampleNames[choice]);
+    report(track < 4 ? part.patch.name : sampleName(choice));
     render();
     void audition(track, part.note, part.patch ?? choice);
   } else if (mode === "Sample Flip" && index >= 16) {
@@ -441,7 +454,7 @@ function pressPad(index) {
     step.sample = step.sample === sample ? null : sample;
     render();
     report(
-      `Step ${selectedStep + 1} · ${sampleNames[step.sample ?? part.preset]}`,
+      `Step ${selectedStep + 1} · ${sampleName(step.sample ?? part.preset)}`,
     );
     void audition(track, 0, step.sample ?? part.preset);
   } else if (mode === "Mixer" && index < 8) {
@@ -932,7 +945,9 @@ function render() {
   setActive("Clear", clearing);
   setActive("Duplicate", copying);
   const pageLabel = soundPageSize()
-    ? `${soundPage * soundPageSize() + 1}–${(soundPage + 1) * soundPageSize()}`
+    ? track >= 4 && soundPage * soundPageSize() >= sampleCount
+      ? "User"
+      : `${soundPage * soundPageSize() + 1}–${(soundPage + 1) * soundPageSize()}`
     : mode === "Patterns"
       ? patternPage
         ? "5–8"
@@ -980,7 +995,7 @@ function render() {
     if (mode === "Preset" || (mode === "Sample Flip" && index >= 16)) {
       const flip = mode === "Sample Flip";
       const choice = soundPage * soundPageSize() + (flip ? index - 16 : index);
-      const name = part.patch ? patchName(choice, pack) : sampleNames[choice];
+      const name = part.patch ? patchName(choice, pack) : sampleName(choice);
       const selected = choice === (flip ? step.sample : part.preset);
       paintPad(
         index,
@@ -1077,7 +1092,7 @@ function render() {
       paintPad(
         index,
         stepIndex + 1,
-        `Step ${stepIndex + 1}${sample == null ? "" : ` · ${sampleNames[sample]}`}`,
+        `Step ${stepIndex + 1}${sample == null ? "" : ` · ${sampleName(sample)}`}`,
         `step${outside ? " outside" : ""}${hit ? " hit" : ""}${selected ? " edit-step" : ""}${playhead}`,
         { pressed: mode === "Note" && !recording && !shifted ? hit : selected },
       );
@@ -1098,7 +1113,7 @@ function render() {
       );
     } else if (mode === "Note" && index < 20) {
       const drum = index - 16;
-      const name = sampleNames[parts[drum + 4].preset];
+      const name = sampleName(parts[drum + 4].preset);
       pad.style.setProperty("--track", colors[drum + 4]);
       paintPad(
         index,
@@ -1356,6 +1371,46 @@ const packTools = document.querySelector("#pack-tools");
 const packSelect = document.querySelector("#sound-pack");
 const packStatus = document.querySelector("#pack-status");
 const demoSelect = document.querySelector("#factory-demo");
+const sampleSlot = document.querySelector("#sample-slot");
+const sampleFile = document.querySelector("#sample-file");
+const sampleStatus = document.querySelector("#sample-status");
+for (let index = 0; index < customSampleCount; index++)
+  sampleSlot.add(new Option(`Slot ${index + 1} · Empty`, index));
+
+function applySamples(next) {
+  samples = next ?? Array(customSampleCount).fill(null);
+  audio?.setSamples(samples);
+  samples.forEach((sample, index) => {
+    sampleSlot.options[index].text =
+      `Slot ${index + 1} · ${sample?.name ?? "Empty"}`;
+  });
+  sampleStatus.textContent = "";
+}
+
+sampleFile.addEventListener("change", async () => {
+  const file = sampleFile.files[0];
+  sampleFile.value = "";
+  if (!file || projectBusy) return;
+  const slot = Number(sampleSlot.value);
+  projectBusy = true;
+  touched = true;
+  sampleStatus.textContent = "Importing sample…";
+  try {
+    const imported = await importSample(file);
+    const next = samples.slice();
+    next[slot] = imported;
+    applySamples(next);
+    sampleStatus.textContent = `Loaded ${imported.name} in slot ${slot + 1}.`;
+    recoverSoon();
+    render();
+  } catch (error) {
+    sampleStatus.textContent = error.message.startsWith("Choose ")
+      ? error.message
+      : "Could not decode that audio file.";
+  } finally {
+    projectBusy = false;
+  }
+});
 packNames.forEach((name, index) => packSelect.add(new Option(name, index)));
 demoNames.forEach((name, index) => demoSelect.add(new Option(name, index)));
 for (let slot = 1; slot <= 64; slot++)
@@ -1443,6 +1498,7 @@ function snapshot() {
   return structuredClone({
     version: 1,
     pack,
+    samples,
     bpm,
     volume,
     filter,
@@ -1467,6 +1523,7 @@ function restoreProject(project) {
   audio?.mix.resetDuck();
   const state = structuredClone(project);
   selectPack(state.pack ?? 0);
+  applySamples(state.samples);
   parts.splice(0, 8, ...state.parts);
   channels.splice(0, 10, ...state.channels);
   scenes.splice(0, 16, ...state.scenes);
@@ -1691,6 +1748,7 @@ function renderArrangement(state, sections, length, tail = 0) {
     rate,
   );
   const engine = new GrooveAudio(context, state.pack ?? 0);
+  engine.setSamples(state.samples);
   engine.output.gain.value = state.volume;
   engine.filter.frequency.value = 150 * 133 ** state.filter;
   engine.mix.setEffects(state.effects, state.bpm);
@@ -1754,4 +1812,5 @@ if ("serviceWorker" in navigator) {
       offlineStatus.textContent = "Offline setup could not complete.";
     });
 }
+mountCapture(enableAudio);
 render();

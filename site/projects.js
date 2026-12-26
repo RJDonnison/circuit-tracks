@@ -1,8 +1,10 @@
 import { delayBeats, roomNames } from "./mix.js";
 import { rates } from "./sequencer.js";
+import { customSampleCount, validSample } from "./samples.js";
 import {
   filters,
   modulation,
+  sampleCount,
   synthMacros,
   voiceModes,
   waves,
@@ -51,7 +53,8 @@ const validStep = (step) =>
   unit(step.probability) &&
   bool(step.tie) &&
   integer(step.retrigger, 1, 8) &&
-  (step.sample === null || integer(step.sample, 0, 63)) &&
+  (step.sample === null ||
+    integer(step.sample, 0, sampleCount + customSampleCount - 1)) &&
   record(step.macros) &&
   Object.entries(step.macros).every(
     ([key, value]) => /^[0-7]$/.test(key) && unit(value),
@@ -70,7 +73,11 @@ const validPart = (part, track) =>
   list(part.patterns, 8, validPattern) &&
   list(part.settings, 8, unit) &&
   integer(part.note, 0, 191) &&
-  integer(part.preset, 0, track < 4 ? 127 : 63) &&
+  integer(
+    part.preset,
+    0,
+    track < 4 ? 127 : sampleCount + customSampleCount - 1,
+  ) &&
   (track < 4 ? validPatch(part.patch) : part.patch === null);
 const validChannel = (channel) =>
   record(channel) &&
@@ -86,6 +93,8 @@ export function validProject(project) {
   const { effects } = project;
   return (
     (project.pack === undefined || integer(project.pack, 0, 3)) &&
+    (project.samples === undefined ||
+      list(project.samples, customSampleCount, validSample)) &&
     between(project.bpm, 20, 400) &&
     unit(project.volume) &&
     unit(project.filter) &&

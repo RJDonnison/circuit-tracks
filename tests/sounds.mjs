@@ -9,6 +9,7 @@ import {
 } from "../site/sounds.js";
 import { demoNames, demoProject, soundManifest } from "../site/library.js";
 import { validProject } from "../site/projects.js";
+import { sampleBuffer } from "../site/samples.js";
 import { newSession } from "../site/sequencer.js";
 
 const context = {
@@ -50,3 +51,16 @@ const parts = newSession();
 parts[4].patterns[0].steps[0].sample = 7;
 assert.equal(parts[4].patterns[0].steps[1].sample, null);
 assert.equal(parts[4].preset, 0);
+
+const project = demoProject(0, 0);
+const imported = { name: "Transient.wav", pcm: "AID/fw==" };
+project.samples = [imported, null, null, null];
+project.parts[4].preset = sampleNames.length;
+project.parts[4].patterns[0].steps[0].sample = sampleNames.length;
+assert(validProject(project));
+assert.deepEqual(
+  Array.from(sampleBuffer(context, imported).getChannelData(0)),
+  [-1, 32767 / 32768],
+);
+project.samples[0] = { ...imported, pcm: "AIAH" };
+assert(!validProject(project));
