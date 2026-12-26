@@ -8,6 +8,8 @@ import {
   newSession,
   noteAt,
   patternOrder,
+  patternLength,
+  resizePattern,
   playbackStep,
   sceneDuration,
   stepDuration,
@@ -40,6 +42,38 @@ pattern.steps[14].tie = true;
 assert.equal(playbackStep(pattern, patternOrder(pattern), 0).tieLength, 2);
 pattern.steps[14].notes = [55];
 assert.equal(playbackStep(pattern, patternOrder(pattern), 0).tieLength, 0);
+assert.equal(patternLength(pattern), 32);
+resizePattern(pattern, 16);
+assert.equal(pattern.end, 15);
+resizePattern(pattern, 32);
+assert.equal(pattern.end, 31);
+assert.deepEqual(pattern.steps[14].notes, [55]);
+
+const resumeParts = newSession();
+const resumeClock = { currentTime: 0 };
+const resumed = new Transport(
+  { context: resumeClock, silenceTransport() {} },
+  resumeParts,
+  () => {},
+);
+resumed.bpm = 120;
+resumed.start();
+try {
+  resumeClock.currentTime = 0.14;
+  resumed.schedule();
+  resumeClock.currentTime = 0.17;
+  assert.equal(resumed.cursor(0).index, 1);
+  resumed.stop();
+  resumed.start(true);
+  resumeClock.currentTime = 0.21;
+  assert.equal(resumed.cursor(0).index, 1);
+  resumed.stop();
+  resumed.start();
+  resumeClock.currentTime = 0.25;
+  assert.equal(resumed.cursor(0).index, 0);
+} finally {
+  resumed.stop();
+}
 
 const parts = newSession();
 assert.notEqual(parts[0].patterns[0].steps[0], parts[0].patterns[1].steps[0]);

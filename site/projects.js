@@ -74,6 +74,8 @@ const validPattern = (pattern) =>
   record(pattern) &&
   integer(pattern.start, 0, 31) &&
   integer(pattern.end, pattern.start, 31) &&
+  (pattern.length === undefined ||
+    ([16, 32].includes(pattern.length) && pattern.end < pattern.length)) &&
   integer(pattern.rate, 0, rates.length - 1) &&
   integer(pattern.direction, 0, 3) &&
   list(pattern.steps, 32, validStep);

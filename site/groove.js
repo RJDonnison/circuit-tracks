@@ -42,6 +42,8 @@ import {
   sceneDuration,
   emptyStep,
   newPattern,
+  patternLength,
+  resizePattern,
   directions,
   tracks,
   Transport,
@@ -468,6 +470,7 @@ function applyMaster() {
 }
 
 async function play() {
+  const resume = shifted;
   if (starting) return;
   if (transport?.timer) {
     capture.stop();
@@ -486,8 +489,12 @@ async function play() {
     const engine = await enableAudio();
     await capture.startIfArmed(engine);
     transport.bpm = bpm;
-    if (sceneChain.length) queueScene(sceneChain[0]);
-    transport.start();
+    if (sceneChain.length) {
+      if (resume)
+        transport.afterCycle = sceneChain.length > 1 ? nextChainedScene : null;
+      else queueScene(sceneChain[0]);
+    }
+    transport.start(resume);
     report("Playing. Press Play again to stop.");
     render();
     requestAnimationFrame(follow);
@@ -692,9 +699,11 @@ function selectPattern(index) {
     render();
     return;
   } else if (shifted) {
-    part.chain = [slot];
-    part.queued = null;
-    transport?.jump(target);
+    if (!viewLock) {
+      part.chain = [slot];
+      part.queued = null;
+      transport?.jump(target);
+    }
     report(`${tracks[target]} · ${slot + 1}`);
   } else {
     if (transport?.timer) part.queued = [slot];
@@ -1285,20 +1294,27 @@ function arrow(direction) {
 control(utility, "Octave down", "▼", () => arrow(-1));
 control(utility, "Octave up", "▲", () => arrow(1));
 control(utility, "Step page 1–16", "1–16", () => {
-  if (copying && !copySource && stepModes.has(mode)) {
-    const { steps } = pattern();
-    steps.splice(16, 16, ...structuredClone(steps.slice(0, 16)));
-    copying = false;
-    copySource = null;
-    render();
-    report("Copied steps 1–16 to 17–32.");
-    return;
-  }
   if (held?.kind === "step") dropHold();
   if (mode === "Patterns") patternPage = 1 - patternPage;
   else if (soundPageSize()) soundPage = (soundPage + 1) % soundPageCount();
-  else {
-    stepPage = 1 - stepPage;
+  else if (stepModes.has(mode)) {
+    const current = pattern();
+    if (clearing) {
+      resizePattern(current, 16);
+      clearing = false;
+      stepPage = 0;
+      report("16-step pattern. Steps 17–32 are retained.");
+    } else if (copying && !copySource) {
+      const { steps } = current;
+      steps.splice(16, 16, ...structuredClone(steps.slice(0, 16)));
+      resizePattern(current, 32);
+      copying = false;
+      stepPage = 1;
+      report("Copied steps 1–16 to 17–32.");
+    } else {
+      resizePattern(current, 32);
+      stepPage = 1 - stepPage;
+    }
     selectedStep = stepPage * 16 + (selectedStep % 16);
   }
   render();
@@ -1630,6 +1646,13 @@ for (const type of ["pointerup", "pointercancel"]) {
     } else if (held && !held.latched && held.pointer === event.pointerId) {
       // The click that follows a hold must not also tap the pad.
       pads[held.index].dataset.skip = "yes";
+      if (
+        type === "pointerup" &&
+        held.kind === "pattern" &&
+        !held.used &&
+        Math.floor(held.slot / 4) !== patternPage
+      )
+        chainPatterns(held.track, held.slot, (held.slot % 4) + patternPage * 4);
       release();
     }
   });
@@ -1757,6 +1780,10 @@ function render() {
   const gridHadFocus = grid.contains(document.activeElement);
   const part = parts[track];
   const current = pattern();
+  if (stepPage && patternLength(current) === 16) {
+    stepPage = 0;
+    selectedStep %= 16;
+  }
   const step = current.steps[selectedStep];
   const playing = Boolean(transport?.timer);
   chainButton.hidden = mode !== "Mixer";
@@ -1801,7 +1828,7 @@ function render() {
   page.dataset.steps = stepModes.has(mode)
     ? stepPage
       ? "second"
-      : current.end >= 16
+      : patternLength(current) === 32
         ? "first"
         : "short"
     : "";

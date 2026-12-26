@@ -51,6 +51,17 @@ export function newPattern() {
   };
 }
 
+export function patternLength(pattern) {
+  return pattern.length ?? (pattern.end >= 16 ? 32 : 16);
+}
+
+export function resizePattern(pattern, length) {
+  if (length === patternLength(pattern)) return;
+  pattern.length = length;
+  pattern.end = length - 1;
+  pattern.start = Math.min(pattern.start, pattern.end);
+}
+
 export function newSession() {
   const parts = tracks.map((_, index) => {
     const patch = index < 4 ? makePatch(index) : null;
@@ -99,9 +110,7 @@ export function padNote(row, column, octave, intervals = scale, root = 0) {
   const base = 60 + octave * 12 + root;
   if (intervals.length === 12) {
     const offset = (
-      row % 2
-        ? [null, 1, 3, null, 6, 8, 10, null]
-        : [0, 2, 4, 5, 7, 9, 11, 12]
+      row % 2 ? [null, 1, 3, null, 6, 8, 10, null] : [0, 2, 4, 5, 7, 9, 11, 12]
     )[column];
     return offset === null ? null : base + Math.floor(row / 2) * 12 + offset;
   }
@@ -182,25 +191,42 @@ export class Transport {
     this.revision = 0;
     this.boundary = null;
     this.afterCycle = null;
+    this.paused = [];
   }
 
-  start() {
+  start(resume = false) {
     this.nextBeat = this.audio.context.currentTime + 0.035;
-    this.lanes = this.parts.map(() => ({
-      nextTime: this.nextBeat,
-      step: 0,
-      patternIndex: 0,
-      position: 0,
-      order: [],
-      cycleDone: false,
-      frames: [],
-      current: null,
-    }));
+    this.lanes = this.parts.map((part, track) => {
+      const frame = resume ? this.paused[track] : null;
+      const patternIndex = frame ? part.chain.indexOf(frame.slot) : -1;
+      const pattern = part.patterns[part.chain[Math.max(patternIndex, 0)]];
+      const order = patternIndex < 0 ? [] : patternOrder(pattern);
+      const position =
+        patternIndex < 0
+          ? 0
+          : order[frame.position] === frame.index
+            ? frame.position
+            : Math.max(0, order.indexOf(frame.index));
+      return {
+        nextTime: this.nextBeat,
+        step: patternIndex < 0 ? 0 : frame.step,
+        patternIndex: Math.max(0, patternIndex),
+        position,
+        order,
+        rate: pattern.rate,
+        cycleDone: false,
+        frames: [],
+        current: null,
+      };
+    });
+    this.paused = [];
     this.timer = setInterval(() => this.schedule(), 20);
     this.schedule();
   }
 
   stop() {
+    if (this.timer)
+      this.paused = this.parts.map((_, track) => this.cursor(track));
     clearInterval(this.timer);
     this.timer = null;
     this.lanes = [];
@@ -269,14 +295,16 @@ export class Transport {
           lane.patternIndex = (lane.patternIndex + 1) % part.chain.length;
         }
         lane.position = 0;
-        lane.order = patternOrder(part.patterns[part.chain[lane.patternIndex]]);
+        const pattern = part.patterns[part.chain[lane.patternIndex]];
+        lane.order = patternOrder(pattern);
+        lane.rate = pattern.rate;
       }
       const slot = part.chain[lane.patternIndex];
       const pattern = part.patterns[slot];
       const index = lane.order[lane.position];
       const duration = stepDuration(
         this.bpm,
-        pattern.rate,
+        lane.rate,
         this.swing,
         lane.step++,
       );
@@ -286,7 +314,14 @@ export class Transport {
         lane.position,
       );
       this.playStep(track, step, lane.nextTime, duration, tieLength);
-      lane.frames.push({ index, slot, time: lane.nextTime, duration });
+      lane.frames.push({
+        index,
+        slot,
+        time: lane.nextTime,
+        duration,
+        position: lane.position,
+        step: lane.step - 1,
+      });
       if (lane.frames.length > 16) lane.frames.shift();
       lane.position++;
       lane.nextTime += duration;
@@ -299,7 +334,9 @@ export class Transport {
     if (!lane?.order.length) return;
     const part = this.parts[track];
     lane.patternIndex = 0;
-    lane.order = patternOrder(part.patterns[part.chain[0]]);
+    const pattern = part.patterns[part.chain[0]];
+    lane.order = patternOrder(pattern);
+    lane.rate = pattern.rate;
     lane.position %= lane.order.length;
     this.revision++;
   }
