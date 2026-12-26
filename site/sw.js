@@ -13,6 +13,7 @@ const shell = [
   "./players.js",
   "./mix.js",
   "./projects.js",
+  "./library.js",
 ];
 
 self.addEventListener("install", (event) => {

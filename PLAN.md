@@ -36,6 +36,7 @@ Start with **Foundation** (classic electronic sounds) and a small original proto
 | 5 · Local production | Saves/recovery, sample/pack management, project backups, offline install and stereo WAV |
 | 6 · Factory library | Four cleared factory packs, demos and license manifest |
 | 7 · Release | Hardware workflow comparison, browser/device testing, performance and offline recovery validation |
+| 8 · Learn | Short captioned walkthroughs, an editable practice project, and guided exercises from first beat through a finished song. Pair each lesson with Circuit Tracks instructions and flag differences between the web app and hardware. |
 
 ## Release checks
 

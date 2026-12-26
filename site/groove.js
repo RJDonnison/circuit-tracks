@@ -1,5 +1,6 @@
 import { GrooveAudio } from "./audio.js";
 import { mountPlayers } from "./players.js";
+import { demoNames, demoProject, soundManifest } from "./library.js";
 import { defaultChannel, defaultEffects, roomNames } from "./mix.js";
 import {
   download,
@@ -13,7 +14,10 @@ import {
   filters,
   makePatch,
   modulation,
-  presets,
+  packNames,
+  patchCount,
+  patchName,
+  sampleCount,
   sampleNames,
   synthMacros,
   voiceModes,
@@ -68,8 +72,9 @@ const modes = {
   Microstep:
     "Pick a step above. Set one of six offsets or a drum retrigger below.",
   Probability: "Pick a step above, then set its chance of playing.",
-  Preset: "Choose a sound for this track. Patch editor is below the panel.",
-  "Sample Flip": "Pick a step above and assign a different sample below.",
+  Preset: "Choose a sound. Use the page key for more sounds in this pack.",
+  "Sample Flip":
+    "Pick a step above and assign a sample below. Use the page key for more samples.",
 };
 const stepModes = new Set([
   "Note",
@@ -99,6 +104,8 @@ let fixed = false;
 let viewLock = false;
 let stepPage = 0;
 let patternPage = 0;
+let soundPage = 0;
+let pack = 0;
 let selectedStep = 0;
 let focusedPad = 0;
 let slots = Array(8).fill(0);
@@ -226,7 +233,10 @@ function triggerStep(
 
 async function enableAudio() {
   if (!audio) {
-    audio = new GrooveAudio(new AudioContext({ latencyHint: "interactive" }));
+    audio = new GrooveAudio(
+      new AudioContext({ latencyHint: "interactive" }),
+      pack,
+    );
     transport = new Transport(
       audio,
       parts,
@@ -349,15 +359,26 @@ async function audition(index, note, previewSound) {
   }
 }
 
+function soundPageSize() {
+  if (mode === "Preset") return 32;
+  return mode === "Sample Flip" ? 16 : 0;
+}
+
+function soundPageCount() {
+  return (track < 4 ? patchCount : sampleCount) / soundPageSize();
+}
+
 function chooseMode(next) {
   mode = next;
   startPoint = null;
+  soundPage = 0;
   render();
   report(modes[mode]);
 }
 
 function changeTrack(index) {
   track = index;
+  soundPage = 0;
   if (
     (mode === "Expanded" && index >= 4) ||
     (mode === "Sample Flip" && index < 4)
@@ -404,16 +425,17 @@ function selectPattern(index) {
 function pressPad(index) {
   const part = parts[track];
   if (mode === "Preset") {
-    part.preset = index;
+    const choice = soundPage * 32 + index;
+    part.preset = choice;
     if (track < 4) {
-      part.patch = makePatch(index);
+      part.patch = makePatch(choice, pack);
       part.settings = part.patch.macros.map((key) => part.patch.values[key]);
     }
-    report(track < 4 ? part.patch.name : sampleNames[index]);
+    report(track < 4 ? part.patch.name : sampleNames[choice]);
     render();
-    void audition(track, part.note, part.patch ?? index);
+    void audition(track, part.note, part.patch ?? choice);
   } else if (mode === "Sample Flip" && index >= 16) {
-    const sample = index - 16;
+    const sample = soundPage * 16 + index - 16;
     const step = pattern().steps[selectedStep];
     step.sample = step.sample === sample ? null : sample;
     render();
@@ -607,6 +629,7 @@ control(utility, "Octave up", "▲", () => {
 });
 control(utility, "Step page 1–16", "1–16", () => {
   if (mode === "Patterns") patternPage = 1 - patternPage;
+  else if (soundPageSize()) soundPage = (soundPage + 1) % soundPageCount();
   else {
     stepPage = 1 - stepPage;
     selectedStep = stepPage * 16 + (selectedStep % 16);
@@ -666,7 +689,18 @@ control(
   },
   "Setup",
 );
-control(utility, "Projects", "Projects", showProjects, "Packs");
+control(
+  utility,
+  "Projects",
+  "Projects",
+  () => {
+    if (shifted) {
+      packTools.open = true;
+      packSelect.focus();
+    } else showProjects();
+  },
+  "Packs",
+);
 control(utility, "Shift", "Shift", () => {
   shifted = !shifted;
   render();
@@ -896,8 +930,9 @@ function render() {
   setActive("Shift", shifted);
   setActive("Clear", clearing);
   setActive("Duplicate", copying);
-  const pageLabel =
-    mode === "Patterns"
+  const pageLabel = soundPageSize()
+    ? `${soundPage * soundPageSize() + 1}–${(soundPage + 1) * soundPageSize()}`
+    : mode === "Patterns"
       ? patternPage
         ? "5–8"
         : "1–4"
@@ -908,7 +943,7 @@ function render() {
   page.textContent = pageLabel;
   page.setAttribute(
     "aria-label",
-    `${pageLabel} · ${mode === "Patterns" ? "Pattern bank" : "Step page"}`,
+    `${pageLabel} · ${soundPageSize() ? "Sound bank" : mode === "Patterns" ? "Pattern bank" : "Step page"}`,
   );
   tracks.forEach((name, index) => setActive(name, index === track));
   const context =
@@ -943,8 +978,8 @@ function render() {
     const pad = pads[index];
     if (mode === "Preset" || (mode === "Sample Flip" && index >= 16)) {
       const flip = mode === "Sample Flip";
-      const choice = flip ? index - 16 : index;
-      const name = part.patch ? presets[choice]?.name : sampleNames[choice];
+      const choice = soundPage * soundPageSize() + (flip ? index - 16 : index);
+      const name = part.patch ? patchName(choice, pack) : sampleNames[choice];
       const selected = choice === (flip ? step.sample : part.preset);
       paintPad(
         index,
@@ -1315,6 +1350,12 @@ tempo.addEventListener("keydown", (event) => {
 const projectTools = document.querySelector("#project-tools");
 const projectSlot = document.querySelector("#project-slot");
 const projectMessage = document.querySelector("#project-status");
+const packTools = document.querySelector("#pack-tools");
+const packSelect = document.querySelector("#sound-pack");
+const packStatus = document.querySelector("#pack-status");
+const demoSelect = document.querySelector("#factory-demo");
+packNames.forEach((name, index) => packSelect.add(new Option(name, index)));
+demoNames.forEach((name, index) => demoSelect.add(new Option(name, index)));
 for (let slot = 1; slot <= 64; slot++)
   projectSlot.add(new Option(`Slot ${slot}`, slot));
 let overwrite = null;
@@ -1327,9 +1368,36 @@ function showProjects() {
   projectSlot.focus();
 }
 
+function selectPack(index) {
+  if (pack !== index) audio?.selectPack(index);
+  pack = index;
+  packSelect.value = pack;
+  overwrite = null;
+  soundPage = 0;
+}
+
+packSelect.addEventListener("change", () => {
+  selectPack(Number(packSelect.value));
+  render();
+});
+document.querySelector("#load-demo").addEventListener("click", () => {
+  if (projectBusy) return;
+  restoreProject(demoProject(pack, Number(demoSelect.value)));
+  packStatus.textContent = `Loaded ${demoNames[demoSelect.value]}.`;
+});
+document.querySelector("#sound-manifest").addEventListener("click", () => {
+  download(
+    "groove-cc0-sounds.json",
+    new Blob([JSON.stringify(soundManifest(), null, 2)], {
+      type: "application/json",
+    }),
+  );
+});
+
 function snapshot() {
   return structuredClone({
     version: 1,
+    pack,
     bpm,
     volume,
     filter,
@@ -1353,6 +1421,7 @@ function restoreProject(project) {
   if (transport) transport.boundary = null;
   audio?.mix.resetDuck();
   const state = structuredClone(project);
+  selectPack(state.pack ?? 0);
   parts.splice(0, 8, ...state.parts);
   channels.splice(0, 10, ...state.channels);
   scenes.splice(0, 16, ...state.scenes);
@@ -1381,19 +1450,25 @@ function projectStatus(message) {
   report(message);
 }
 
+function slotKey(slot) {
+  return pack === 0 ? `slot-${slot}` : `pack-${pack}-slot-${slot}`;
+}
+
 async function saveSlot() {
   if (projectBusy) return;
   const slot = projectSlot.value;
+  const key = slotKey(slot);
+  const state = snapshot();
   projectBusy = true;
   try {
-    if (overwrite !== slot && (await readProject(`slot-${slot}`))) {
-      overwrite = slot;
+    if (overwrite !== key && (await readProject(key))) {
+      overwrite = key;
       projectStatus(
         `Slot ${slot} already has a project. Press Save again to overwrite.`,
       );
       return;
     }
-    await writeProject(`slot-${slot}`, snapshot());
+    await writeProject(key, state);
     overwrite = null;
     projectStatus(`Saved project to slot ${slot}.`);
   } catch {
@@ -1415,7 +1490,7 @@ document.querySelector("#load-slot").addEventListener("click", async () => {
   overwrite = null;
   const slot = projectSlot.value;
   try {
-    const project = await readProject(`slot-${slot}`);
+    const project = await readProject(slotKey(slot));
     if (project) {
       restoreProject(project);
       await writeProject("recovery", snapshot());
@@ -1503,62 +1578,7 @@ exportButton.addEventListener("click", async () => {
   exportButton.disabled = true;
   projectStatus("Rendering stereo WAV…");
   try {
-    const rate = 44100;
-    const context = new OfflineAudioContext(
-      2,
-      Math.ceil(rate * (length * sections.length + 3)),
-      rate,
-    );
-    const engine = new GrooveAudio(context);
-    engine.output.gain.value = state.volume;
-    engine.filter.frequency.value = 150 * 133 ** state.filter;
-    engine.mix.setEffects(state.effects, state.bpm);
-    let seed = 42;
-    const random = () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
-    for (const [section, arrangement] of sections.entries()) {
-      const start = section * length;
-      const end = start + length;
-      const mixer = state.channels.map((channel, index) => ({
-        ...channel,
-        muted: arrangement.mutes[index] ?? channel.muted,
-      }));
-      for (const [index, channel] of mixer.entries())
-        engine.mix.setChannel(index, channel, start);
-      for (const [index, part] of state.parts.entries()) {
-        const chain = arrangement.chains[index];
-        let time = start;
-        let slot = 0;
-        while (time < end - 0.001) {
-          const pattern = part.patterns[chain[slot]];
-          const order = patternOrder(pattern, random);
-          const duration = (15 / state.bpm) * rates[pattern.rate];
-          for (
-            let position = 0;
-            position < order.length && time < end - 0.001;
-            position++, time += duration
-          ) {
-            const { step, tieLength } = playbackStep(pattern, order, position);
-            triggerStep(
-              engine,
-              part,
-              mixer,
-              state.effects,
-              index,
-              step,
-              time,
-              duration,
-              tieLength,
-              random,
-            );
-          }
-          slot = (slot + 1) % chain.length;
-        }
-      }
-    }
-    const output = await context.startRendering();
+    const output = await renderArrangement(state, sections, length, 3);
     download(
       "groove-arrangement.wav",
       wav(output, Number(document.querySelector("#export-bits").value)),
@@ -1570,6 +1590,85 @@ exportButton.addEventListener("click", async () => {
     exportButton.disabled = false;
   }
 });
+
+const loopButton = document.querySelector("#export-loop");
+loopButton.addEventListener("click", async () => {
+  const state = demoProject(pack, Number(demoSelect.value), true);
+  const name = `${packNames[pack]}-${demoNames[demoSelect.value]}`
+    .toLowerCase()
+    .replaceAll(" ", "-");
+  const section = { chains: state.parts.map((part) => part.chain), mutes: [] };
+  loopButton.disabled = true;
+  packStatus.textContent = "Rendering loop…";
+  try {
+    const output = await renderArrangement(state, [section], 240 / state.bpm);
+    download(`groove-${name}.wav`, wav(output, 16));
+    packStatus.textContent = "Loop WAV downloaded.";
+  } catch {
+    packStatus.textContent = "Could not render the loop.";
+  } finally {
+    loopButton.disabled = false;
+  }
+});
+
+function renderArrangement(state, sections, length, tail = 0) {
+  const rate = 44100;
+  const context = new OfflineAudioContext(
+    2,
+    Math.ceil(rate * (length * sections.length + tail)),
+    rate,
+  );
+  const engine = new GrooveAudio(context, state.pack ?? 0);
+  engine.output.gain.value = state.volume;
+  engine.filter.frequency.value = 150 * 133 ** state.filter;
+  engine.mix.setEffects(state.effects, state.bpm);
+  let seed = 42;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (const [section, arrangement] of sections.entries()) {
+    const start = section * length;
+    const end = start + length;
+    const mixer = state.channels.map((channel, index) => ({
+      ...channel,
+      muted: arrangement.mutes[index] ?? channel.muted,
+    }));
+    for (const [index, channel] of mixer.entries())
+      engine.mix.setChannel(index, channel, start);
+    for (const [index, part] of state.parts.entries()) {
+      const chain = arrangement.chains[index];
+      let time = start;
+      let slot = 0;
+      while (time < end - 0.001) {
+        const pattern = part.patterns[chain[slot]];
+        const order = patternOrder(pattern, random);
+        const duration = (15 / state.bpm) * rates[pattern.rate];
+        for (
+          let position = 0;
+          position < order.length && time < end - 0.001;
+          position++, time += duration
+        ) {
+          const { step, tieLength } = playbackStep(pattern, order, position);
+          triggerStep(
+            engine,
+            part,
+            mixer,
+            state.effects,
+            index,
+            step,
+            time,
+            duration,
+            tieLength,
+            random,
+          );
+        }
+        slot = (slot + 1) % chain.length;
+      }
+    }
+  }
+  return context.startRendering();
+}
 
 if ("serviceWorker" in navigator) {
   const offlineStatus = document.querySelector("#offline-status");

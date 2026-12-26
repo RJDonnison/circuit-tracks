@@ -46,7 +46,11 @@ Object.assign(base, {
   sustain: 0.75,
 });
 
-export const presets = [
+export const packNames = ["Foundation", "Warehouse", "Drift", "Voltage"];
+export const patchCount = 128;
+export const sampleCount = 64;
+
+const presets = [
   {
     name: "Coil Bass",
     waveA: "triangle",
@@ -142,8 +146,44 @@ export const presets = [
   },
 ];
 
-export function makePatch(index) {
-  const { values, ...preset } = presets[index];
+const textures = [
+  "Pure",
+  "Dusk",
+  "Bright",
+  "Wide",
+  "Warm",
+  "Hollow",
+  "Glide",
+  "Glass",
+  "Slow",
+  "Short",
+  "Worn",
+  "Sharp",
+  "Pulse",
+  "Soft",
+  "Deep",
+  "Shimmer",
+];
+
+export function patchName(index, pack = 0) {
+  const preset = presets[index % presets.length].name;
+  const texture = textures[Math.floor(index / presets.length)];
+  return index < presets.length && !pack ? preset : `${preset} · ${texture}`;
+}
+
+export function makePatch(index, pack = 0) {
+  const { values, ...preset } = presets[index % presets.length];
+  const variation = Math.floor(index / presets.length);
+  const shaped = variation || pack;
+  const weight = (offset) =>
+    ((variation * (2 * offset + 1) + pack * 7 + offset) % 17) / 16;
+  const profiles = [
+    { attack: 0.08, release: 0.36, drive: 0.19, cutoff: 0.74 },
+    { attack: 0.015, release: 0.23, drive: 0.3, cutoff: 0.61 },
+    { attack: 0.29, release: 0.59, drive: 0.045, cutoff: 0.72 },
+    { attack: 0.025, release: 0.29, drive: 0.48, cutoff: 0.78 },
+  ];
+  const profile = profiles[pack];
   return {
     mode: "poly",
     filter: "lowpass",
@@ -151,7 +191,23 @@ export function makePatch(index) {
     octave: 0,
     lfoRate: 0.27,
     ...preset,
-    values: { ...base, ...values },
+    name: patchName(index, pack),
+    values: {
+      ...base,
+      ...values,
+      ...(shaped
+        ? {
+            blend: 0.14 + 0.61 * weight(2),
+            cutoff: profile.cutoff + (weight(1) - 0.5) * 0.27,
+            attack: profile.attack * (0.35 + weight(4) * 1.25),
+            release: profile.release * (0.45 + weight(5) * 0.9),
+            detune: weight(3) * (pack === 2 ? 0.45 : 0.19),
+            drive: profile.drive * (0.5 + weight(6) * 0.8),
+            motion: 0.09 + 0.42 * weight(7),
+            contour: 0.12 + 0.5 * weight(8),
+          }
+        : {}),
+    },
     macros: synthMacros.slice(0, 8).map(([key]) => key),
   };
 }
@@ -164,7 +220,7 @@ export function patchValues(patch, macros) {
   return values;
 }
 
-export const sampleNames = [
+const basicSamples = [
   "Kick",
   "Snare",
   "Closed hat",
@@ -182,3 +238,10 @@ export const sampleNames = [
   "Metal",
   "Stick",
 ];
+
+export const sampleNames = Array.from({ length: sampleCount }, (_, index) => {
+  const bank = Math.floor(index / basicSamples.length);
+  return bank
+    ? `${["", "Compact", "Resonant", "Airy"][bank]} ${basicSamples[index % 16]}`
+    : basicSamples[index];
+});

@@ -85,6 +85,7 @@ export function validProject(project) {
   if (!record(project) || project.version !== 1) return false;
   const { effects } = project;
   return (
+    (project.pack === undefined || integer(project.pack, 0, 3)) &&
     between(project.bpm, 20, 400) &&
     unit(project.volume) &&
     unit(project.filter) &&

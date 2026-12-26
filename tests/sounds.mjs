@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { makeKit } from "../site/audio.js";
-import { makePatch, patchValues, presets, sampleNames } from "../site/sounds.js";
+import {
+  makePatch,
+  packNames,
+  patchCount,
+  patchValues,
+  sampleNames,
+} from "../site/sounds.js";
+import { demoNames, demoProject, soundManifest } from "../site/library.js";
+import { validProject } from "../site/projects.js";
 import { newSession } from "../site/sequencer.js";
 
 const context = {
@@ -19,11 +27,24 @@ for (const sample of first) {
   assert(sample.every((x) => Number.isFinite(x) && Math.abs(x) <= 1));
   assert(sample.some((x) => Math.abs(x) > 0.05));
 }
-for (let index = 0; index < presets.length; index++) {
-  const patch = makePatch(index);
-  assert.equal(new Set(patch.macros).size, 8);
-  assert.deepEqual(patchValues(patch, []), patch.values);
-  assert.equal(patchValues(patch, [0])[patch.macros[0]], 0);
+for (const [bank, name] of packNames.entries()) {
+  const kit = makeKit(context, bank);
+  assert.equal(kit.length, 64);
+  if (bank) assert.notDeepEqual(kit[0].getChannelData(0), first[0]);
+  for (let index = 0; index < patchCount; index++) {
+    const patch = makePatch(index, bank);
+    assert.equal(new Set(patch.macros).size, 8);
+    assert.deepEqual(patchValues(patch, []), patch.values);
+    assert.equal(patchValues(patch, [0])[patch.macros[0]], 0);
+  }
+  for (const demo of demoNames.keys()) {
+    assert(validProject(demoProject(bank, demo)));
+    assert(validProject(demoProject(bank, demo, true)));
+  }
+  assert.equal(
+    soundManifest().filter((asset) => asset.pack === name).length,
+    208,
+  );
 }
 const parts = newSession();
 parts[4].patterns[0].steps[0].sample = 7;

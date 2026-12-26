@@ -12,13 +12,16 @@ function noiseGenerator(seed) {
   };
 }
 
-export function makeKit(context, bank = 0) {
+export function makeKit(context, bank = 0, lazy = false) {
   const rate = context.sampleRate;
-  return sampleNames.map((_, index) => {
+  function sampleAt(index) {
     const random = noiseGenerator(31 + index * 103 + bank * 2309);
     const type = index % 4;
-    const variant = Math.floor(index / 4) + bank * 0.7;
-    const length = [0.46, 0.24, index === 6 ? 0.5 : 0.15, 0.29][type];
+    const family = index % 16;
+    const layer = Math.floor(index / 16);
+    const variant = Math.floor(family / 4) + bank * 0.7 + layer * 0.44;
+    const tail = [1, 0.73, 1.23, 1.07][layer] * [1, 0.86, 1.25, 0.94][bank];
+    const length = [0.46, 0.24, family === 6 ? 0.5 : 0.15, 0.29][type] * tail;
     const buffer = context.createBuffer(1, Math.ceil(rate * length), rate);
     const samples = buffer.getChannelData(0);
     let previous = 0;
@@ -35,25 +38,25 @@ export function makeKit(context, bank = 0) {
         );
         sample =
           (kick * 0.94 + bright * 0.13 * Math.exp(-t * 150)) *
-          Math.exp(-t * (index === 4 ? 8 : 11 + variant * 4));
+          Math.exp((-t * (family === 4 ? 8 : 11 + variant * 4)) / tail);
       } else if (type === 1) {
         const body =
           Math.sin(tau * (174 + variant * 53) * t) * Math.exp(-t * 32);
         sample =
-          (noise * (index === 5 ? 0.24 : 0.62) + body * 0.53) *
-          Math.exp(-t * (18 + variant * 4));
+          (noise * (family === 5 ? 0.24 : 0.62) + body * 0.53) *
+          Math.exp((-t * (18 + variant * 4)) / tail);
       } else {
         const metal =
           Math.sin(tau * (431 + variant * 137) * t) * Math.sin(tau * 733 * t);
         if (type === 2) {
           sample =
             (bright * 0.84 + metal * 0.13) *
-            Math.exp(-t * (index === 6 ? 11 : 43 + variant * 3));
+            Math.exp((-t * (family === 6 ? 11 : 43 + variant * 3)) / tail);
         } else {
           const secondHit = t > 0.018 ? Math.exp(-(t - 0.018) * 57) : 0;
           sample =
-            (bright * (index < 11 ? 0.8 : 0.23) + metal * 0.54) *
-            (Math.exp(-t * (46 + variant * 5)) + secondHit * 0.57);
+            (bright * (family < 11 ? 0.8 : 0.23) + metal * 0.54) *
+            (Math.exp((-t * (46 + variant * 5)) / tail) + secondHit * 0.57);
         }
       }
       samples[frame] =
@@ -65,7 +68,11 @@ export function makeKit(context, bank = 0) {
         samples[frame] /= peak;
     }
     return buffer;
-  });
+  }
+  const samples = Array(sampleNames.length);
+  return lazy
+    ? (index) => (samples[index] ??= sampleAt(index))
+    : sampleNames.map((_, index) => sampleAt(index));
 }
 
 const driveCurves = Array.from({ length: 21 }, (_, index) => {
@@ -77,7 +84,7 @@ const driveCurves = Array.from({ length: 21 }, (_, index) => {
 });
 
 export class GrooveAudio {
-  constructor(context) {
+  constructor(context, pack = 0) {
     this.context = context;
     this.output = context.createGain();
     this.filter = context.createBiquadFilter();
@@ -89,7 +96,7 @@ export class GrooveAudio {
       .connect(this.output)
       .connect(context.destination);
     this.channels = this.mix.channels.map((channel) => channel.input);
-    this.kit = makeKit(context);
+    this.selectPack(pack);
     this.waves = {
       glass: context.createPeriodicWave(
         new Float32Array(10),
@@ -119,6 +126,10 @@ export class GrooveAudio {
 
   async resume() {
     if (this.context.state !== "running") await this.context.resume();
+  }
+
+  selectPack(pack) {
+    this.kit = makeKit(this.context, pack, true);
   }
 
   voicePath(track, cutoff, resonance, type, drive) {
@@ -341,7 +352,7 @@ export class GrooveAudio {
     const [pitch, start, decay, attack, cutoff, resonance, punch, drive] =
       settings;
     const source = this.context.createBufferSource();
-    source.buffer = this.kit[sample] ?? this.kit[track - 4];
+    source.buffer = this.kit(sample ?? track - 4);
     const playbackRate = 2 ** ((pitch - 0.5) * 2);
     source.playbackRate.value = playbackRate;
     const path = this.voicePath(
