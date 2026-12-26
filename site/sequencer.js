@@ -118,6 +118,7 @@ export class Transport {
     this.lanes = [];
     this.timer = null;
     this.revision = 0;
+    this.boundary = null;
   }
 
   start() {
@@ -146,39 +147,56 @@ export class Transport {
 
   schedule() {
     const now = this.audio.context.currentTime;
-    for (const [track, lane] of this.lanes.entries()) {
-      const part = this.parts[track];
+    for (const lane of this.lanes) {
       if (lane.nextTime < now) lane.nextTime = now + 0.012;
-      while (lane.nextTime < now + 0.065) {
-        if (lane.position >= lane.order.length) {
-          if (part.queued) {
-            part.chain = part.queued;
-            part.queued = null;
-            lane.patternIndex = 0;
-            this.revision++;
-          } else if (lane.order.length) {
-            lane.patternIndex = (lane.patternIndex + 1) % part.chain.length;
-          }
-          lane.position = 0;
-          lane.order = patternOrder(
-            part.patterns[part.chain[lane.patternIndex]],
-          );
-        }
-        const slot = part.chain[lane.patternIndex];
-        const pattern = part.patterns[slot];
-        const index = lane.order[lane.position];
-        const duration = (15 / this.bpm) * rates[pattern.rate];
-        const { step, tieLength } = playbackStep(
-          pattern,
-          lane.order,
-          lane.position,
-        );
-        this.playStep(track, step, lane.nextTime, duration, tieLength);
-        lane.frames.push({ index, slot, time: lane.nextTime, duration });
-        if (lane.frames.length > 16) lane.frames.shift();
-        lane.position++;
-        lane.nextTime += duration;
+    }
+    while (this.lanes.length) {
+      let track = 0;
+      for (let index = 1; index < this.lanes.length; index++) {
+        if (this.lanes[index].nextTime < this.lanes[track].nextTime)
+          track = index;
       }
+      const lane = this.lanes[track];
+      if (lane.nextTime >= now + 0.065) break;
+      if (track === 0 && lane.position >= lane.order.length && this.boundary) {
+        const apply = this.boundary;
+        this.boundary = null;
+        apply(lane.nextTime);
+        for (const item of this.lanes) {
+          item.nextTime = lane.nextTime;
+          item.position = 0;
+          item.patternIndex = 0;
+          item.order = [];
+        }
+        this.revision++;
+      }
+      const part = this.parts[track];
+      if (lane.position >= lane.order.length) {
+        if (part.queued) {
+          part.chain = part.queued;
+          part.queued = null;
+          lane.patternIndex = 0;
+          this.revision++;
+        } else if (lane.order.length) {
+          lane.patternIndex = (lane.patternIndex + 1) % part.chain.length;
+        }
+        lane.position = 0;
+        lane.order = patternOrder(part.patterns[part.chain[lane.patternIndex]]);
+      }
+      const slot = part.chain[lane.patternIndex];
+      const pattern = part.patterns[slot];
+      const index = lane.order[lane.position];
+      const duration = (15 / this.bpm) * rates[pattern.rate];
+      const { step, tieLength } = playbackStep(
+        pattern,
+        lane.order,
+        lane.position,
+      );
+      this.playStep(track, step, lane.nextTime, duration, tieLength);
+      lane.frames.push({ index, slot, time: lane.nextTime, duration });
+      if (lane.frames.length > 16) lane.frames.shift();
+      lane.position++;
+      lane.nextTime += duration;
     }
   }
 

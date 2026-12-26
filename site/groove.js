@@ -1,5 +1,6 @@
 import { GrooveAudio } from "./audio.js";
 import { mountPlayers } from "./players.js";
+import { defaultChannel, defaultEffects, roomNames } from "./mix.js";
 import {
   drumMacros,
   filters,
@@ -41,7 +42,11 @@ const colors = [
 ];
 const modes = {
   Note: "Steps above, playable notes or drums below.",
-  Mixer: "Tap a track pad to mute or unmute it.",
+  Mixer:
+    "Mute tracks on the top row. Use the bottom two rows to launch scenes. Shift + scene saves it; Clear + scene deletes it.",
+  FX: "Choose one of 16 delays or 8 reverbs. Set sends in Mixer & effects.",
+  Sidechain:
+    "Choose a drum track to trigger ducking. Set the amount for each track in Mixer & effects.",
   Scales: "Choose a scale for the note pads.",
   Expanded: "All pads play notes. Press Shift and Note to return.",
   Patterns:
@@ -97,6 +102,73 @@ let transport;
 let volume = 0.72;
 let filter = 1;
 let bpm = 124;
+const channels = Array.from({ length: 10 }, defaultChannel);
+const effects = defaultEffects();
+const scenes = Array(16).fill(null);
+let activeScene = null;
+let queuedScene = null;
+
+function applyMix(time) {
+  if (!audio) return;
+  for (const [index, state] of channels.entries()) {
+    audio.mix.setChannel(index, state, time);
+  }
+}
+
+function pump(index, time) {
+  if (index === effects.source)
+    audio.mix.pump(
+      channels.map((channel) => channel.duck),
+      index,
+      time,
+    );
+}
+
+function launchScene(index, time) {
+  const scene = scenes[index];
+  if (!scene) return;
+  for (const [track, part] of parts.entries()) {
+    part.chain = scene.chains[track].slice();
+    part.queued = null;
+    slots[track] = part.chain[0];
+    channels[track].muted = scene.mutes[track];
+  }
+  applyMix(time);
+  activeScene = index;
+  queuedScene = null;
+}
+
+function selectScene(index) {
+  if (clearing) {
+    scenes[index] = null;
+    clearing = false;
+    if (activeScene === index) activeScene = null;
+    if (queuedScene === index) {
+      transport.boundary = null;
+      queuedScene = null;
+    }
+    report(`Scene ${index + 1} cleared.`);
+  } else if (shifted) {
+    scenes[index] = {
+      chains: parts.map((part) => part.chain.slice()),
+      mutes: channels.slice(0, 8).map((channel) => channel.muted),
+    };
+    report(`Scene ${index + 1} saved.`);
+  } else if (scenes[index]) {
+    if (transport?.timer) {
+      queuedScene = index;
+      transport.boundary = (time) => launchScene(index, time);
+      report(`Scene ${index + 1} queued.`);
+    } else {
+      launchScene(index);
+      report(`Scene ${index + 1} loaded.`);
+    }
+  } else
+    report(
+      `Scene ${index + 1} is empty. Shift + scene saves the current arrangement.`,
+    );
+  render();
+}
 
 function report(message) {
   status.textContent = message;
@@ -111,7 +183,7 @@ async function enableAudio() {
       (index, step, time, duration, tieLength) => {
         const part = parts[index];
         if (
-          part.muted ||
+          channels[index].muted ||
           !step.notes.length ||
           Math.random() >= step.probability
         )
@@ -120,6 +192,7 @@ async function enableAudio() {
           (value, macro) => step.macros[macro] ?? value,
         );
         const start = time + (duration * step.micro) / 6;
+        pump(index, start);
         const repeats = index < 4 ? 1 : step.retrigger;
         for (let repeat = 0; repeat < repeats; repeat++) {
           audio.trigger(
@@ -136,6 +209,8 @@ async function enableAudio() {
       },
     );
     applyMaster();
+    applyMix();
+    audio.mix.setEffects(effects, bpm);
   }
   await audio.resume();
   return audio;
@@ -152,6 +227,9 @@ async function play() {
   if (starting) return;
   if (transport?.timer) {
     transport.stop();
+    if (queuedScene != null) launchScene(queuedScene);
+    transport.boundary = null;
+    audio.mix.resetDuck();
     cursor = null;
     render();
     report("Stopped.");
@@ -184,7 +262,7 @@ function follow() {
   }
   if (transportRevision !== transport.revision) {
     transportRevision = transport.revision;
-    if (mode === "Patterns") render();
+    if (mode === "Patterns" || mode === "Mixer") render();
   }
   requestAnimationFrame(follow);
 }
@@ -219,10 +297,12 @@ async function audition(index, note, previewSound) {
   }
   try {
     await enableAudio();
+    const time = audio.context.currentTime + 0.004;
+    if (previewSound === undefined) pump(index, time);
     audio.trigger(
       index,
       [note],
-      audio.context.currentTime + 0.004,
+      time,
       0.2,
       part.settings,
       false,
@@ -307,7 +387,19 @@ function pressPad(index) {
     );
     void audition(track, 0, step.sample ?? part.preset);
   } else if (mode === "Mixer" && index < 8) {
-    parts[index].muted = !parts[index].muted;
+    channels[index].muted = !channels[index].muted;
+    applyMix();
+    render();
+  } else if (mode === "Mixer" && index >= 16) {
+    selectScene(index - 16);
+  } else if (mode === "FX" && index < 24) {
+    if (index < 16) effects.delay = index;
+    else effects.reverb = index - 16;
+    audio?.mix.setEffects(effects, bpm);
+    render();
+  } else if (mode === "Sidechain" && index < 4) {
+    effects.source = index + 4;
+    audio?.mix.resetDuck();
     render();
   } else if (mode === "Scales" && index < Object.keys(scales).length) {
     scaleName = Object.keys(scales)[index];
@@ -495,7 +587,13 @@ control(utility, "Clear", "Clear", () => {
   clearing = !clearing;
   copying = false;
   render();
-  report(clearing ? "Pick a step or pattern to clear." : "Clear cancelled.");
+  report(
+    clearing
+      ? mode === "Mixer"
+        ? "Pick a scene to clear."
+        : "Pick a step or pattern to clear."
+      : "Clear cancelled.",
+  );
 });
 control(
   utility,
@@ -591,7 +689,13 @@ control(
   "View Lock",
 );
 control(".right-rail", "Mixer", "Mixer", () => chooseMode("Mixer"));
-control(".right-rail", "Effects", "FX", null, "Side Chain");
+control(
+  ".right-rail",
+  "Effects",
+  "FX",
+  () => chooseMode(shifted ? "Sidechain" : "FX"),
+  "Side Chain",
+);
 control(
   ".right-rail",
   "Record",
@@ -734,6 +838,7 @@ function render() {
   setActive("Note", mode === "Note" || mode === "Expanded");
   setActive("Preset", mode === "Preset" || mode === "Sample Flip");
   setActive("Mixer", mode === "Mixer");
+  setActive("Effects", mode === "FX" || mode === "Sidechain");
   setActive("Scales", mode === "Scales");
   setActive("Velocity", mode === "Velocity" || fixed);
   setActive("Gate", mode === "Gate" || mode === "Microstep");
@@ -828,8 +933,45 @@ function render() {
         index,
         shortTrack(index),
         `${shortTrack(index)} · Mute ${tracks[index]}`,
-        `track ${parts[index].muted ? "" : "selected"}`,
-        { pressed: parts[index].muted },
+        `track ${channels[index].muted ? "" : "selected"}`,
+        { pressed: channels[index].muted },
+      );
+    } else if (mode === "Mixer" && index >= 16) {
+      const scene = index - 16;
+      const state =
+        queuedScene === scene
+          ? "queued"
+          : activeScene === scene
+            ? "active"
+            : scenes[scene]
+              ? "saved"
+              : "empty";
+      paintPad(
+        index,
+        `${scene + 1}`,
+        `Scene ${scene + 1} · ${state}`,
+        `scene ${state === "queued" ? "queued" : state === "active" ? "selected" : state === "empty" ? "dim" : ""}`,
+        { pressed: state === "active" },
+      );
+    } else if (mode === "FX" && index < 24) {
+      const label = index < 16 ? `Delay ${index + 1}` : roomNames[index - 16];
+      const selected =
+        index < 16 ? effects.delay === index : effects.reverb === index - 16;
+      paintPad(
+        index,
+        label,
+        index < 16 ? label : `Reverb · ${label}`,
+        `scene${selected ? " selected" : ""}`,
+        { pressed: selected },
+      );
+    } else if (mode === "Sidechain" && index < 4) {
+      const selected = effects.source === index + 4;
+      paintPad(
+        index,
+        tracks[index + 4],
+        `Sidechain source · ${tracks[index + 4]}`,
+        `scene${selected ? " selected" : ""}`,
+        { pressed: selected },
       );
     } else if (mode === "Scales" && index < Object.keys(scales).length) {
       const name = Object.keys(scales)[index];
@@ -898,6 +1040,7 @@ function render() {
     pad.tabIndex = index === focusedPad ? 0 : -1;
   });
   renderPatchEditor();
+  renderMixPanel();
 }
 
 function paintStepValue(index, step, current) {
@@ -1052,6 +1195,55 @@ function renderPatchEditor() {
 
 mountPlayers(document.querySelector(".audio-players"), enableAudio);
 
+const mixFields = document.querySelector("#mix-fields");
+const mixTrack = document.createElement("select");
+tracks
+  .concat("Player 1", "Player 2")
+  .forEach((name, index) => mixTrack.add(new Option(name, index)));
+function addMixField(name, input) {
+  const label = document.createElement("label");
+  label.append(name, input);
+  mixFields.append(label);
+}
+addMixField("Mix channel", mixTrack);
+const mixControls = [
+  ["level", "Channel level"],
+  ["pan", "Pan"],
+  ["delay", "Delay send"],
+  ["reverb", "Reverb send"],
+  ["duck", "Sidechain amount"],
+  ["muted", "Mute channel"],
+].map(([key, name]) => {
+  const input = document.createElement("input");
+  input.type = key === "muted" ? "checkbox" : "range";
+  input.min = key === "pan" ? -1 : 0;
+  input.max = 1;
+  input.step = 0.01;
+  addMixField(name, input);
+  input.addEventListener("input", () => {
+    channels[mixTrack.value][key] =
+      key === "muted" ? input.checked : input.valueAsNumber;
+    applyMix();
+    render();
+  });
+  return { key, input };
+});
+const compressor = document.createElement("input");
+compressor.type = "checkbox";
+addMixField("Master compressor", compressor);
+compressor.addEventListener("change", () => {
+  effects.compressor = compressor.checked;
+  audio?.mix.setEffects(effects, bpm);
+});
+mixTrack.addEventListener("change", renderMixPanel);
+function renderMixPanel() {
+  for (const { key, input } of mixControls) {
+    if (key === "muted") input.checked = channels[mixTrack.value].muted;
+    else input.value = channels[mixTrack.value][key];
+  }
+  compressor.checked = effects.compressor;
+}
+
 const tempo = document.querySelector("#tempo");
 tempoButton.setAttribute("aria-controls", "tempo-field");
 tempoButton.setAttribute("aria-expanded", "false");
@@ -1063,6 +1255,7 @@ tempo.addEventListener("input", () => {
   bpm = Number(tempo.value);
   document.querySelector("#bpm").textContent = bpm;
   if (transport) transport.bpm = bpm;
+  audio?.mix.setEffects(effects, bpm);
 });
 tempo.addEventListener("change", () => {
   if (!tempo.value || !tempo.validity.valid) tempo.value = bpm;

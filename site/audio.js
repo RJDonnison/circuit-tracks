@@ -1,4 +1,5 @@
 import { makePatch, patchValues, sampleNames } from "./sounds.js";
+import { Mix } from "./mix.js";
 
 const tau = 2 * Math.PI;
 const hz = (note) => 440 * 2 ** ((note - 69) / 12);
@@ -82,12 +83,12 @@ export class GrooveAudio {
     this.filter = context.createBiquadFilter();
     this.filter.frequency.value = 20000;
     this.output.gain.value = 0.72;
-    this.filter.connect(this.output).connect(context.destination);
-    this.channels = Array.from({ length: 10 }, () => {
-      const gain = context.createGain();
-      gain.connect(this.filter);
-      return gain;
-    });
+    this.mix = new Mix(context, this.filter);
+    this.filter
+      .connect(this.mix.compressor)
+      .connect(this.output)
+      .connect(context.destination);
+    this.channels = this.mix.channels.map((channel) => channel.input);
     this.kit = makeKit(context);
     this.waves = {
       glass: context.createPeriodicWave(
