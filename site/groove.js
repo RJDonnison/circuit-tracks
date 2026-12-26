@@ -367,6 +367,7 @@ async function play() {
   starting = true;
   try {
     await enableAudio();
+    audio.stopPreview();
     transport.bpm = bpm;
     if (sceneChain.length) queueScene(sceneChain[0]);
     transport.start();
@@ -1631,6 +1632,7 @@ function showProjects() {
 }
 
 function selectPack(index) {
+  audio?.stopPreview();
   if (pack !== index) audio?.selectPack(index);
   pack = index;
   packSelect.value = pack;
@@ -1638,7 +1640,9 @@ function selectPack(index) {
   soundPage = 0;
 }
 
-packSelect.addEventListener("change", () => {
+const packPreviewPresets = [0, 3, 1, 3, 5, 3];
+
+packSelect.addEventListener("change", async () => {
   const next = Number(packSelect.value);
   if (projectBusy || next === pack) {
     packSelect.value = pack;
@@ -1652,6 +1656,23 @@ packSelect.addEventListener("change", () => {
     `${packNames[pack]} loaded.${factory.length < synths.length ? " Edited patches kept." : ""}`,
   );
   render();
+  if (starting || transport?.timer) {
+    packStatus.textContent =
+      "Stop playback and switch packs to hear a synth preview.";
+    return;
+  }
+  const preview = makePatch(packPreviewPresets[next], next);
+  const message = `${packNames[next]} · Synth preview: ${preview.name}.`;
+  packStatus.textContent = message;
+  try {
+    await enableAudio();
+    if (pack === next && !starting && !transport?.timer)
+      audio.previewPatch(preview);
+  } catch {
+    if (packStatus.textContent === message)
+      packStatus.textContent =
+        "Could not play the synth preview. Switch packs to retry.";
+  }
 });
 document.querySelector("#load-demo").addEventListener("click", () => {
   if (projectBusy) return;
