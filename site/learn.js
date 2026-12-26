@@ -47,7 +47,7 @@ const lessons = [
   },
   {
     title: "Export your song",
-    task: "Open Projects & export. Choose Saved scenes in pad order, then Export stereo WAV. Listen to how the second scene changes the beat.",
+    task: "Open Export & recording. Choose Saved scenes in pad order, then Export stereo WAV. Listen to how the second scene changes the beat.",
     hardware:
       "Circuit Tracks does not export song audio as WAV. Chain or launch scenes and record the stereo outputs with an audio interface or recorder.",
     complete: ({ arrangementExported }) => arrangementExported,

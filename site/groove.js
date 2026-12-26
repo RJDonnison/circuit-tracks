@@ -1932,6 +1932,7 @@ const recoveryReady = readProject("recovery")
   });
 
 const exportButton = document.querySelector("#render-wav");
+const exportStatus = document.querySelector("#export-status");
 const exportChoice = document.querySelector("#export-arrangement");
 const exportBars = document.querySelector("#export-bars");
 exportChoice.addEventListener("change", () => {
@@ -1964,26 +1965,24 @@ exportButton.addEventListener("click", async () => {
     !sections.length ||
     lengths.reduce((total, length) => total + length, 0) > 180
   ) {
-    projectStatus(
-      sections.length
-        ? choice === "chain"
-          ? "Choose a shorter scene chain to export under three minutes."
-          : "Reduce the number of bars to export under three minutes."
-        : choice === "chain"
-          ? "Choose a scene chain in the Mixer first."
-          : "Save a scene in the Mixer first.",
-    );
+    exportStatus.textContent = sections.length
+      ? choice === "chain"
+        ? "Choose a shorter scene chain to export under three minutes."
+        : "Reduce the number of bars to export under three minutes."
+      : choice === "chain"
+        ? "Choose a scene chain in the Mixer first."
+        : "Save a scene in the Mixer first.";
     return;
   }
   exportButton.disabled = true;
-  projectStatus("Rendering stereo WAV…");
+  exportStatus.textContent = "Rendering stereo WAV…";
   try {
     const output = await renderArrangement(state, sections, lengths, 3);
     download(
       "groove-arrangement.wav",
       wav(output, Number(document.querySelector("#export-bits").value)),
     );
-    projectStatus("Stereo WAV downloaded.");
+    exportStatus.textContent = "Stereo WAV downloaded.";
     if (
       practiceAtExport &&
       practiceAtExport === beforePractice &&
@@ -1994,11 +1993,10 @@ exportButton.addEventListener("click", async () => {
       refreshLesson({ parts, scenes, recording, arrangementExported });
     }
   } catch {
-    projectStatus(
+    exportStatus.textContent =
       choice === "chain"
         ? "Could not render that arrangement. Try a shorter scene chain."
-        : "Could not render that arrangement. Try fewer bars.",
-    );
+        : "Could not render that arrangement. Try fewer bars.";
   } finally {
     exportButton.disabled = false;
   }

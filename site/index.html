@@ -92,7 +92,7 @@
                 <li>Synth 1 and Note: arm Record, choose a step, then add a note on a lower pad. Repeat on several steps and disarm Record.</li>
                 <li>Patterns: use Duplicate to copy Drum 1 pattern 1 into pattern 2. Add another kick in Note view.</li>
                 <li>Mixer: use Shift and a scene pad to save an arrangement. Switch to the other drum pattern and save a second scene.</li>
-                <li>Projects &amp; export: choose Saved scenes in pad order and export a stereo WAV.</li>
+                <li>Export &amp; recording: choose Saved scenes in pad order and export a stereo WAV.</li>
               </ol>
             </details>
           </section>
@@ -152,43 +152,81 @@
       </div>
     </details>
     <details class="tool-panel sound-tools" id="project-tools">
-      <summary>Projects &amp; export</summary>
-      <p>Groove saves your current tracks and mix on this device. Use a project slot to keep a separate version or download a backup to move it.</p>
-      <div class="patch-fields">
-        <label>Project slot <select id="project-slot"></select></label>
-        <button type="button" id="load-slot">Load slot</button>
-        <button type="button" id="save-slot">Save slot</button>
-        <button type="button" id="backup">Download backup</button>
-        <label>Restore backup <input type="file" id="restore" accept=".json,application/json"></label>
-        <label>Arrangement <select id="export-arrangement"><option value="current">Current patterns</option><option value="scenes">Saved scenes in pad order</option><option value="chain">Selected scene chain</option></select></label>
-        <label>Bars per arrangement <input type="number" id="export-bars" min="1" max="16" value="4"></label>
-        <label>WAV bit depth <select id="export-bits"><option>16</option><option>24</option></select></label>
-        <button type="button" id="render-wav">Export stereo WAV</button>
-        <button type="button" id="capture-performance" aria-describedby="capture-help">Record live performance</button>
+      <summary>Projects</summary>
+      <div class="tool-body">
+        <p>Groove saves your current tracks and mix on this device. Use a slot to keep a separate version or a backup to move it.</p>
+        <div class="tool-groups">
+          <fieldset class="field-group">
+            <legend>Project slots</legend>
+            <div class="patch-fields">
+              <label>Project slot <select id="project-slot"></select></label>
+              <button type="button" id="load-slot">Load slot</button>
+              <button type="button" id="save-slot" class="tool-primary">Save slot</button>
+            </div>
+          </fieldset>
+          <fieldset class="field-group">
+            <legend>Portable backups</legend>
+            <div class="patch-fields">
+              <button type="button" id="backup">Download backup</button>
+              <label>Restore backup <input type="file" id="restore" accept=".json,application/json"></label>
+            </div>
+          </fieldset>
+        </div>
+        <p id="project-status" role="status"></p>
+        <p id="offline-status"></p>
+        <button type="button" id="apply-update" hidden>Save and reload to update</button>
       </div>
-      <p id="project-status" role="status"></p>
-      <p id="capture-help">Capture up to two minutes of the stereo mix, including file players and changes made while playing.</p>
-      <p id="capture-status" role="status"></p>
-      <p id="offline-status"></p>
-      <button type="button" id="apply-update" hidden>Save and reload to update</button>
+    </details>
+    <details class="tool-panel sound-tools" id="export-tools">
+      <summary>Export &amp; recording</summary>
+      <div class="tool-body">
+        <div class="tool-groups">
+          <fieldset class="field-group">
+            <legend>Render arrangement</legend>
+            <div class="patch-fields">
+              <label>Arrangement <select id="export-arrangement"><option value="current">Current patterns</option><option value="scenes">Saved scenes in pad order</option><option value="chain">Selected scene chain</option></select></label>
+              <label>Bars per section <input type="number" id="export-bars" min="1" max="16" value="4"></label>
+              <button type="button" id="render-wav" class="tool-primary">Export stereo WAV</button>
+            </div>
+            <p id="export-status" role="status"></p>
+          </fieldset>
+          <fieldset class="field-group">
+            <legend>Record a performance</legend>
+            <p id="capture-help">Capture up to two minutes of the stereo mix, including audio players.</p>
+            <button type="button" id="capture-performance" aria-describedby="capture-help">Record live performance</button>
+            <p id="capture-status" role="status"></p>
+          </fieldset>
+        </div>
+        <div class="patch-fields">
+          <label>WAV bit depth for both modes <select id="export-bits"><option>16</option><option>24</option></select></label>
+        </div>
+      </div>
     </details>
     <details class="tool-panel sound-tools" id="pack-tools">
-      <summary>Sound packs</summary>
-      <div class="patch-fields">
-        <label>Pack <select id="sound-pack"></select></label>
-        <label>Demo <select id="factory-demo"></select></label>
-        <button type="button" id="load-demo">Load demo</button>
-        <button type="button" id="export-loop">Download loop WAV</button>
-        <button type="button" id="sound-manifest">Download sound manifest</button>
+      <summary>Sound library</summary>
+      <div class="tool-body tool-groups">
+        <fieldset class="field-group">
+          <legend>Factory packs</legend>
+          <p>Sounds, demos and loops are available offline under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>. Changing packs changes the kit and project slot bank.</p>
+          <div class="patch-fields">
+            <label>Pack <select id="sound-pack"></select></label>
+            <label>Demo <select id="factory-demo"></select></label>
+            <button type="button" id="load-demo">Load demo</button>
+            <button type="button" id="export-loop">Download loop WAV</button>
+            <button type="button" id="sound-manifest">Download sound manifest</button>
+          </div>
+          <p id="pack-status" role="status"></p>
+        </fieldset>
+        <fieldset class="field-group">
+          <legend>Project drum samples</legend>
+          <p>Import up to four one-shots, each up to four seconds. Find them on the last page of Preset or Sample Flip. Replacing a slot changes every hit that uses it.</p>
+          <div class="patch-fields">
+            <label>Sample slot <select id="sample-slot"></select></label>
+            <label>Import drum sample <input id="sample-file" type="file" accept="audio/*,.wav,.mp3,.aiff,.flac,.m4a,.ogg"></label>
+          </div>
+          <p id="sample-status" role="status"></p>
+        </fieldset>
       </div>
-      <p id="pack-status" role="status">Original factory sounds, demos and loops are available offline under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>. Changing packs changes the drum kit and project slot bank.</p>
-      <h2>Project drum samples</h2>
-      <p>Import up to four one-shots, each up to four seconds. Find them on the last page of Preset or Sample Flip. Replacing a slot changes every hit that uses it in this project.</p>
-      <div class="patch-fields">
-        <label>Sample slot <select id="sample-slot"></select></label>
-        <label>Import drum sample <input id="sample-file" type="file" accept="audio/*,.wav,.mp3,.aiff,.flac,.m4a,.ogg"></label>
-      </div>
-      <p id="sample-status" role="status"></p>
     </details>
   </main>
 </body>
