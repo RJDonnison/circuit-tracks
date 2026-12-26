@@ -124,6 +124,7 @@ export function validProject(project) {
   if (!record(project) || project.version !== 1) return false;
   const { effects } = project;
   return (
+    (project.color === undefined || integer(project.color, 0, 8)) &&
     (project.pack === undefined ||
       integer(project.pack, 0, packNames.length - 1)) &&
     (project.samples === undefined ||
@@ -192,17 +193,32 @@ async function access(key, value) {
     const store = transaction.objectStore("projects");
     const request =
       value === undefined ? store.get(key) : store.put(value, key);
+    if (value?.color !== undefined && key !== "recovery") {
+      const colors = store.get("slot-colors");
+      colors.onsuccess = () => {
+        store.put({ ...colors.result, [key]: value.color }, "slot-colors");
+      };
+    }
     transaction.oncomplete = () => resolve(request.result);
     transaction.onabort = () => reject(transaction.error);
   });
 }
 
-export async function projectKeys() {
+export async function projectSlots() {
   const db = await open();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction("projects", "readonly");
-    const request = transaction.objectStore("projects").getAllKeys();
-    transaction.oncomplete = () => resolve(request.result);
+    const store = transaction.objectStore("projects");
+    const keys = store.getAllKeys();
+    const colors = store.get("slot-colors");
+    transaction.oncomplete = () =>
+      resolve(
+        new Map(
+          keys.result
+            .filter((key) => /^(?:pack-\d+-)?slot-\d+$/.test(key))
+            .map((key) => [key, colors.result?.[key] ?? 0]),
+        ),
+      );
     transaction.onabort = () => reject(transaction.error);
   });
 }

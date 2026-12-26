@@ -39,7 +39,7 @@ const lessons = [
   },
   {
     title: "Arrange two scenes",
-    task: "In Patterns choose D1·1. Open Mixer, turn Shift on, then select scene 1 in the lower rows. Turn Shift off; choose D1·2 and save scene 2 the same way.",
+    task: "In Patterns choose D1·1. Open Mixer, hold Shift and press scene 1 in the lower rows. Release Shift, choose D1·2 and save scene 2 the same way.",
     hardware:
       "In Mixer, hold Shift while pressing a scene pad to store the current chains. Recent firmware stores track mutes too. Tap a saved scene pad to launch it.",
     complete: ({ scenes }) =>

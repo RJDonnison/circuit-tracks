@@ -207,6 +207,8 @@ h1 { font-size: clamp(1.5rem, 4vw, 2.75rem); line-height: 1.05; letter-spacing: 
 }
 .key.record { --key-light: #ff9297; color: #ff9297; }
 .key.play { --key-light: #d5f0a2; color: #d5f0a2; }
+.key.save-pending { color: #161917; background: #f8f7e9; }
+.key.save-complete { color: #172315; background: #bede9d; }
 .key[data-steps="short"] { color: #acc4e2; }
 .key[data-steps="first"] { color: #a4d8ff; background: #294e71; }
 .key[data-steps="second"] { color: #ffe1bb; background: #6e4328; }
@@ -233,6 +235,8 @@ h1 { font-size: clamp(1.5rem, 4vw, 2.75rem); line-height: 1.05; letter-spacing: 
 .pad.scene-slot.saved, .pad.track.locked-pattern { color: #1d211d; background: #f8f7e9; }
 .pad.scene-slot.selected, .pad.scene-slot.queued { color: #172315; background: #bede9d; }
 .pad.scene-slot.store { color: #221a10; background: #edbd7c; }
+.pad.project { color: #161917; background: var(--project-color, #f8f7e9); }
+.pad:is(.project, .dim)[aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; }
 .pad.scene-slot.queued, .pad.queued-pattern { border: 2px dashed currentColor; }
 .pad.playing-pattern:not(.queued-pattern) { border: 2px solid currentColor; }
 .pad.effect { --effect: #f4b294; background: color-mix(in srgb, var(--effect) 26%, #272b28); }
@@ -241,6 +245,7 @@ h1 { font-size: clamp(1.5rem, 4vw, 2.75rem); line-height: 1.05; letter-spacing: 
 @media (prefers-reduced-motion: no-preference) {
   .pad.playing-pattern:not(.locked-pattern), .pad.scene-slot.selected { animation: pad-pulse 1.25s ease-in-out infinite alternate; }
   .pad.queued-pattern, .pad.scene-slot.queued { animation: pad-pulse .6s steps(1, end) infinite alternate; }
+  .key.save-pending, .key.save-complete { animation: pad-pulse .45s steps(1, end) infinite alternate; }
   @keyframes pad-pulse { to { filter: brightness(.72); } }
 }
 .pad.dim { color: #aeb5a8; background: #272b28; }

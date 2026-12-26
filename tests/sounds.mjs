@@ -140,6 +140,14 @@ assert(
 assert(validProject({ ...project, root: 11 }));
 assert(!validProject({ ...project, root: 12 }));
 assert(!validProject({ ...project, pack: packNames.length }));
+assert(validProject({ ...project, color: 8 }));
+assert(!validProject({ ...project, color: 9 }));
+const automatedStep = project.parts[0].patterns[0].steps[0];
+automatedStep.mix = { level: 0.6, pan: -0.3, delay: 0.4, reverb: 0.1 };
+assert(validProject(project));
+automatedStep.mix.pan = -1.1;
+assert(!validProject(project));
+delete automatedStep.mix;
 const imported = { name: "Transient.wav", pcm: "AID/fw==" };
 project.samples = [imported, null, null, null];
 project.parts[4].preset = sampleNames.length;

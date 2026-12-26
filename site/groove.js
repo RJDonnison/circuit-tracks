@@ -7,7 +7,7 @@ import {
   backupBlob,
   download,
   readBackup,
-  projectKeys,
+  projectSlots,
   readProject,
   validProject,
   wav,
@@ -155,7 +155,8 @@ const modes = {
     "Choose a sound. Columns are bass, keys, pad, pluck, lead, bell, organ and strings. ▼ ▲ show more.",
   "Sample Flip":
     "Pick a step above and assign a sample below. ▼ ▲ show more samples.",
-  Projects: "Press a saved slot to load it. Save stores to the white slot.",
+  Projects:
+    "Press a saved slot to load it. Press Save twice to store to the outlined slot.",
   Packs: "Choose a sound pack.",
 };
 const stepModes = new Set([
@@ -227,7 +228,7 @@ let copySource = null;
 let samplePage = 0;
 let sidePage = 0;
 let projectPage = 0;
-let savedSlots = new Set();
+let savedSlots = new Map();
 let mixPan = false;
 let fxType = "delay";
 let clickLevel = 1;
@@ -647,9 +648,9 @@ function changeTrack(index) {
 
 async function refreshSlots() {
   try {
-    savedSlots = new Set(await projectKeys());
+    savedSlots = await projectSlots();
   } catch {
-    savedSlots = new Set();
+    savedSlots = new Map();
   }
   if (mode === "Projects") render();
 }
@@ -959,11 +960,11 @@ function pressScene(scene) {
 
 function pressSlot(slot) {
   projectSlot.value = slot;
-  overwrite = null;
+  pendingSave = null;
   render();
   if (savedSlots.has(slotKey(slot)))
     document.querySelector("#load-slot").click();
-  else report(`Slot ${slot} is empty. Save stores this session there.`);
+  else report(`Slot ${slot} is empty. Press Save twice to store here.`);
 }
 
 // Holding a pad: press and hold with a pointer, or right-click to keep it held
@@ -1215,6 +1216,19 @@ for (const [index, label] of [
 
 // What a knob does depends on the open view.
 function knob(index) {
+  if (pendingSave && index === 1) {
+    return {
+      label: "1 Project Colour",
+      color: projectColors[saveColor],
+      intensity: 1,
+      value: saveColor / (projectColors.length - 1),
+      step: 1 / (projectColors.length - 1),
+      text: projectColorNames[saveColor],
+      set: (value) => {
+        saveColor = Math.round(value * (projectColors.length - 1));
+      },
+    };
+  }
   if (index === 0)
     return { label: "Volume", value: volume, set: (value) => (volume = value) };
   if (index === 9)
@@ -1864,7 +1878,14 @@ document.addEventListener("focusin", (event) => {
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Tab") pointerKey = null;
-  if (event.key === "Escape") release();
+  if (event.key === "Escape") {
+    release();
+    if (pendingSave && !projectBusy) {
+      pendingSave = null;
+      render();
+      projectStatus("Save cancelled.");
+    }
+  }
   if (
     event.key === "Shift" &&
     !main.inert &&
@@ -2003,6 +2024,7 @@ function render() {
   setActive("Play", playing);
   setActive("Record", recording);
   setActive("Shift", shifted);
+  controls.get("Save").classList.toggle("save-pending", pendingSave !== null);
   main.classList.toggle("shifted", shifted);
   setActive("Clear", shifted ? metronome : clearing);
   setActive("Duplicate", copying);
@@ -2166,13 +2188,18 @@ function render() {
     } else if (mode === "Projects") {
       const slot = projectPage * 32 + index + 1;
       const current = Number(projectSlot.value) === slot;
-      const saved = savedSlots.has(slotKey(slot));
+      const color = savedSlots.get(slotKey(slot));
+      const saved = color !== undefined;
       paintPad(
         index,
         `${slot}`,
         `Project ${slot} · ${saved ? "saved" : "empty"}`,
-        current ? "step cursor" : saved ? "scene selected" : "dim",
+        saved ? "project" : "dim",
         { pressed: current },
+      );
+      pads[index].style.setProperty(
+        "--project-color",
+        projectColors[color] ?? "",
       );
     } else if (mode === "Packs" && index < packNames.length) {
       paintPad(
@@ -2539,7 +2566,22 @@ sampleFile.addEventListener("change", async () => {
 });
 for (let slot = 1; slot <= 64; slot++)
   projectSlot.add(new Option(`Slot ${slot}`, slot));
-let overwrite = null;
+const projectColors = ["#f8f7e9", ...colors];
+const projectColorNames = [
+  "White",
+  "Violet",
+  "Pale green",
+  "Blue",
+  "Pink",
+  "Orange",
+  "Yellow",
+  "Purple",
+  "Aqua",
+];
+let pendingSave = null;
+let projectColor = 0;
+let saveColor = 0;
+let saveFlash;
 let projectBusy = false;
 let recoveryTimer;
 
@@ -2590,7 +2632,7 @@ function selectPack(index) {
     button.setAttribute("aria-pressed", index === pack);
   });
   packStatus.textContent = "";
-  overwrite = null;
+  pendingSave = null;
   soundPage = 0;
 }
 
@@ -2654,6 +2696,7 @@ function snapshot() {
     effects,
     scenes,
     sceneChain,
+    color: projectColor,
     slot: projectSlot.value,
   });
 }
@@ -2674,6 +2717,7 @@ function restoreProject(project) {
   }
   if (!state.tripletRates) upgradeRates(state.parts);
   selectPack(state.pack ?? 0);
+  projectColor = state.color ?? 0;
   applySamples(state.samples);
   legacyPlayers = state.players;
   parts.splice(0, 8, ...state.parts);
@@ -2729,18 +2773,33 @@ async function saveSlot() {
   if (projectBusy) return;
   const slot = projectSlot.value;
   const key = slotKey(slot);
-  const state = snapshot();
+  const button = controls.get("Save");
+  clearTimeout(saveFlash);
+  button.classList.remove("save-complete");
+  if (pendingSave !== key) {
+    pendingSave = key;
+    saveColor = projectColor;
+    render();
+    projectStatus(
+      activeTool === "project-tools"
+        ? `Press Save again to write to slot ${slot}.`
+        : `Choose a project colour with Macro 1, then press Save again for slot ${slot}.`,
+    );
+    return;
+  }
   projectBusy = true;
   try {
-    if (overwrite !== key && (await readProject(key))) {
-      overwrite = key;
-      projectStatus(`Slot ${slot} is full. Press Save again to overwrite.`);
-      return;
-    }
+    const state = { ...snapshot(), color: saveColor };
     await writeProject(key, state);
-    savedSlots.add(key);
-    overwrite = null;
-    if (mode === "Projects") render();
+    projectColor = state.color;
+    savedSlots.set(key, state.color);
+    pendingSave = null;
+    render();
+    button.classList.add("save-complete");
+    saveFlash = setTimeout(
+      () => button.classList.remove("save-complete"),
+      1100,
+    );
     projectStatus(`Saved to slot ${slot}.`);
   } catch {
     projectStatus("Could not save. Download a backup to keep your changes.");
@@ -2750,13 +2809,15 @@ async function saveSlot() {
 }
 
 projectSlot.addEventListener("change", () => {
-  overwrite = null;
+  pendingSave = null;
+  render();
 });
 document.querySelector("#save-slot").addEventListener("click", saveSlot);
 document.querySelector("#load-slot").addEventListener("click", async () => {
   if (projectBusy) return;
   projectBusy = true;
-  overwrite = null;
+  pendingSave = null;
+  render();
   const slot = projectSlot.value;
   try {
     const project = await readProject(slotKey(slot));
