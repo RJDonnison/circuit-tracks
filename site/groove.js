@@ -327,7 +327,7 @@ function queueScene(index) {
 function selectScene(index) {
   if (clearing) {
     scenes[index] = null;
-    clearing = false;
+    clearing = heldClear;
     if (activeScene === index) activeScene = null;
     if (queuedScene === index) {
       transport.boundary = null;
@@ -679,7 +679,7 @@ function selectPattern(index) {
   }
   if (clearing) {
     part.patterns[slot] = newPattern();
-    clearing = false;
+    clearing = heldClear;
     report(`${tracks[target]} pattern ${slot + 1} cleared.`);
   } else if (copying) {
     if (!copySource) {
@@ -791,7 +791,12 @@ function pressStep(index) {
   if (held?.kind === "step" && held.step !== stepIndex) dropHold();
   if (clearing) {
     current.steps[stepIndex] = emptyStep();
-    clearing = false;
+    clearing = heldClear;
+  } else if (held?.kind === "sample" && mode === "Note") {
+    step.sample = held.sample === parts[track].preset ? null : held.sample;
+    if (!step.notes.length) step.notes = [0];
+    held.used = true;
+    report(`Step ${stepIndex + 1} · ${sampleName(held.sample)}`);
   } else if (copying) {
     copyStep(stepIndex);
   } else if (mode === "Pattern settings") {
@@ -962,6 +967,10 @@ function holdTarget(index) {
   if (clearing || copying) return null;
   if (stepModes.has(mode) && index < 16)
     return { kind: "step", step: index + stepPage * 16, index };
+  if (mode === "Note" && track >= 4 && index >= 16) {
+    const sample = samplePage * 16 + index - 16;
+    if (sampleName(sample)) return { kind: "sample", sample, index };
+  }
   if (mode === "Patterns")
     return {
       kind: "pattern",
@@ -1014,7 +1023,7 @@ function sameTarget(one, other) {
   return (
     one &&
     other &&
-    ["kind", "step", "track", "slot", "scene"].every(
+    ["kind", "step", "track", "slot", "scene", "sample"].every(
       (key) => one[key] === other[key],
     )
   );
@@ -1047,6 +1056,43 @@ function control(container, name, label, action, secondary = "") {
   return button;
 }
 
+const controlHolds = new Map();
+
+function momentaryControl(name, begin, delay = 400) {
+  const button = controls.get(name);
+  let skip = false;
+  button.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || controlHolds.has(event.pointerId)) return;
+    skip = false;
+    const hold = {
+      activate() {
+        clearTimeout(hold.timer);
+        hold.finish ??= begin() ?? (() => {});
+        skip = true;
+      },
+    };
+    hold.timer = setTimeout(hold.activate, delay);
+    controlHolds.set(event.pointerId, hold);
+  });
+  button.addEventListener(
+    "click",
+    (event) => {
+      if (!skip || !event.detail) return;
+      skip = false;
+      event.stopImmediatePropagation();
+    },
+    true,
+  );
+}
+
+function endControlHold(pointer) {
+  const heldControl = controlHolds.get(pointer);
+  if (!heldControl) return;
+  controlHolds.delete(pointer);
+  clearTimeout(heldControl.timer);
+  heldControl.finish?.();
+}
+
 for (const [index, label] of [
   "Volume",
   ...factoryMacros.map(([, label], index) => `${index + 1} ${label}`),
@@ -1072,7 +1118,8 @@ for (const [index, label] of [
   }
   function finish() {
     if (!clearedAutomation) return;
-    clearedAutomation = clearing = false;
+    clearedAutomation = false;
+    clearing = heldClear;
     render();
   }
   input.addEventListener("pointerdown", (event) => {
@@ -1301,7 +1348,7 @@ control(utility, "Step page 1–16", "1–16", () => {
     const current = pattern();
     if (clearing) {
       resizePattern(current, 16);
-      clearing = false;
+      clearing = heldClear;
       stepPage = 0;
       report("16-step pattern. Steps 17–32 are retained.");
     } else if (copying && !copySource) {
@@ -1419,7 +1466,7 @@ control(utility, "Shift", "Shift", () => {
 }).setAttribute("aria-keyshortcuts", "Shift");
 
 function updateShift() {
-  const next = stickyShift || shiftKeys.size > 0;
+  const next = stickyShift || heldShift || shiftKeys.size > 0;
   if (next === shifted) return;
   shifted = next;
   tempoTaps.length = 0;
@@ -1509,6 +1556,81 @@ function toggleRecord() {
   );
   render();
 }
+
+let heldShift = false;
+let heldClear = false;
+
+momentaryControl("Shift", () => {
+  heldShift = true;
+  updateShift();
+  return () => {
+    heldShift = false;
+    updateShift();
+  };
+});
+
+for (const name of ["Clear", "Duplicate"]) {
+  momentaryControl(name, () => {
+    if (shifted) return;
+    dropHold();
+    heldClear = clearing = name === "Clear";
+    copying = name === "Duplicate";
+    copySource = null;
+    render();
+    return () => {
+      heldClear = clearing = copying = false;
+      copySource = null;
+      render();
+    };
+  });
+}
+
+momentaryControl(
+  "Record",
+  () => {
+    if (shifted || recording) return;
+    toggleRecord();
+    return () => {
+      if (recording) toggleRecord();
+    };
+  },
+  500,
+);
+
+for (const [name, view] of [
+  ["Preset", "Preset"],
+  ["Note", "Note"],
+  ["Velocity", "Velocity"],
+  ["Gate", "Gate"],
+  ["Pattern settings", "Pattern settings"],
+  ["Patterns", "Patterns"],
+  ["Mixer", "Mixer"],
+  ["Effects", "FX"],
+  ["Scales", "Scales"],
+  ["Projects", "Projects"],
+]) {
+  momentaryControl(name, () => {
+    const previous = mode;
+    const previousSoundPage = soundPage;
+    if (previous === view || shifted) return;
+    chooseMode(view);
+    return () => {
+      if (mode !== view) return;
+      chooseMode(previous);
+      soundPage = previousSoundPage;
+      render();
+    };
+  });
+}
+
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    for (const [pointer, heldControl] of controlHolds)
+      if (pointer !== event.pointerId) heldControl.activate();
+  },
+  true,
+);
 
 try {
   performanceShortcuts.checked =
@@ -1638,6 +1760,7 @@ grid.addEventListener("keydown", (event) => {
 
 for (const type of ["pointerup", "pointercancel"]) {
   document.addEventListener(type, (event) => {
+    endControlHold(event.pointerId);
     // The click for this release has fired by the time this runs.
     setTimeout(() => pads.forEach((pad) => delete pad.dataset.skip));
     if (pending?.pointer === event.pointerId) {
@@ -1733,6 +1856,7 @@ document.addEventListener("keyup", (event) => {
   if (event.key === "Shift" && shiftKeys.delete(event.code)) updateShift();
 });
 function releaseInputs() {
+  for (const pointer of controlHolds.keys()) endControlHold(pointer);
   shiftKeys.clear();
   updateShift();
   release();
@@ -2036,7 +2160,7 @@ function render() {
         name ?? "",
         name ? `Play ${name}` : "Unused pad",
         name ? `track${part.preset === sample ? " selected" : ""}` : "dim",
-        { direct: Boolean(name), disabled: !name },
+        { disabled: !name },
       );
     } else if (mode === "Expanded" && index >= 28) {
       const drum = index - 24;
@@ -2057,7 +2181,13 @@ function render() {
         mode === "Patterns" &&
         index % 8 === held.track &&
         patternPage * 4 + Math.floor(index / 8) === held.slot) ||
-      (held?.kind === "scene" && mode === "Mixer" && index === held.scene + 16)
+      (held?.kind === "scene" &&
+        mode === "Mixer" &&
+        index === held.scene + 16) ||
+      (held?.kind === "sample" &&
+        mode === "Note" &&
+        index === held.index &&
+        held.sample === samplePage * 16 + index - 16)
     )
       pad.classList.add("held");
   }
