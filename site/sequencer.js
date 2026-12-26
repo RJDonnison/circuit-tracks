@@ -11,8 +11,15 @@ export const tracks = [
   "Drum 4",
 ];
 export const scale = [0, 2, 3, 5, 7, 8, 10];
-export const rates = [4, 8 / 3, 2, 4 / 3, 1, 2 / 3, 1 / 2, 1 / 4];
-export const directions = ["Forward", "Reverse", "Bounce", "Random"];
+export const rates = [4, 8 / 3, 2, 4 / 3, 1, 2 / 3, 1 / 2, 1 / 3, 1 / 4];
+// The last rate (1/64) has no pad. It keeps older projects at their speed.
+export function upgradeRates(parts) {
+  for (const part of parts)
+    for (const pattern of part.patterns)
+      if (pattern.rate === 7) pattern.rate = 8;
+}
+
+export const directions = ["Forward", "Reverse", "Ping-pong", "Random"];
 
 export function stepDuration(bpm, rate, swing, step) {
   return (
@@ -83,6 +90,52 @@ export function noteAt(index, octave, intervals = scale, root = 0) {
     Math.floor(index / intervals.length) * 12 +
     intervals[index % intervals.length]
   );
+}
+
+// Pitch for a keyboard pad. Row 0 is the bottom row; each row up starts on the
+// root one octave higher. Chromatic uses a piano layout: a white-key row with
+// the black keys above it. Returns null for pads with no key.
+export function padNote(row, column, octave, intervals = scale, root = 0) {
+  const base = 60 + octave * 12 + root;
+  if (intervals.length === 12) {
+    const offset = (
+      row % 2
+        ? [null, 1, 3, null, 6, 8, 10, null]
+        : [0, 2, 4, 5, 7, 9, 11, 12]
+    )[column];
+    return offset === null ? null : base + Math.floor(row / 2) * 12 + offset;
+  }
+  return noteAt(column, octave + row, intervals, root);
+}
+
+// Gate pads are whole steps. Pressing the last lit pad again shortens the gate
+// by a sixth of a step, wrapping back to the whole step.
+export function pressGate(gate, pad) {
+  if (Math.ceil(gate - 0.001) !== pad) return pad;
+  const sixths = Math.round(gate * 6) - 1;
+  return sixths > (pad - 1) * 6 ? sixths / 6 : pad;
+}
+
+// Shuffle whole steps within the playing range.
+export function mutate(pattern, random = Math.random) {
+  const { steps, start, end } = pattern;
+  for (let index = end; index > start; index--) {
+    const other = start + Math.floor(random() * (index - start + 1));
+    [steps[index], steps[other]] = [steps[other], steps[index]];
+  }
+}
+
+export function drumTicks(step) {
+  if (step.ticks) return step.ticks;
+  // Projects saved with a retrigger count keep their evenly spaced hits.
+  return Array.from(
+    { length: step.retrigger },
+    (_, hit) => step.micro + ((6 - step.micro) * hit) / step.retrigger,
+  );
+}
+
+export function noteTick(step, note) {
+  return step.offsets?.[note] ?? step.micro;
 }
 
 export function noteName(note) {
@@ -238,6 +291,17 @@ export class Transport {
       lane.position++;
       lane.nextTime += duration;
     }
+  }
+
+  // Switch a playing track to its new chain without waiting for the boundary.
+  jump(track) {
+    const lane = this.lanes[track];
+    if (!lane?.order.length) return;
+    const part = this.parts[track];
+    lane.patternIndex = 0;
+    lane.order = patternOrder(part.patterns[part.chain[0]]);
+    lane.position %= lane.order.length;
+    this.revision++;
   }
 
   cursor(track) {

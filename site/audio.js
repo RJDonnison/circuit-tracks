@@ -427,10 +427,12 @@ export class GrooveAudio {
   }
 
   click(time) {
+    const volume = 0.16 * (this.clickLevel ?? 1);
+    if (volume < 0.001) return;
     const oscillator = this.context.createOscillator();
     const level = this.context.createGain();
     oscillator.frequency.value = 1340;
-    level.gain.setValueAtTime(0.16, time);
+    level.gain.setValueAtTime(volume, time);
     level.gain.exponentialRampToValueAtTime(0.001, time + 0.027);
     oscillator.connect(level).connect(this.output);
     this.startVoice({ nodes: [level] }, [oscillator], time, time + 0.028, true);
