@@ -61,6 +61,14 @@ let activeTool = null;
 let toolOpener = null;
 
 function syncToolButtons() {
+  controls
+    .get("Projects")
+    .setAttribute(
+      "aria-controls",
+      activeTool === "pack-tools" && toolOpener === controls.get("Projects")
+        ? "pack-tools"
+        : "project-tools",
+    );
   for (const button of [
     soundsTool,
     helpTool,
@@ -188,6 +196,8 @@ let cursor = null;
 let recording = false;
 let quantized = true;
 let shifted = false;
+let stickyShift = false;
+const shiftKeys = new Set();
 let fixed = false;
 let viewLock = false;
 let stepPage = 0;
@@ -535,6 +545,12 @@ function chooseMode(next) {
   soundPage = 0;
   render();
   report(modes[mode]);
+}
+
+function cycleView(primary, secondary) {
+  chooseMode(
+    mode !== secondary && (shifted || mode === primary) ? secondary : primary,
+  );
 }
 
 function changeTrack(index) {
@@ -894,22 +910,34 @@ control(
   "Projects",
   "Projects",
   () => {
-    if (shifted) {
+    if (
+      activeTool !== "pack-tools" &&
+      (shifted ||
+        (activeTool === "project-tools" &&
+          toolOpener === controls.get("Projects")))
+    ) {
       openTool("pack-tools", controls.get("Projects"));
     } else showProjects("Projects");
   },
   "Packs",
 ).setAttribute("aria-controls", "project-tools");
 control(utility, "Shift", "Shift", () => {
-  shifted = !shifted;
-  tempoTaps.length = 0;
-  render();
+  stickyShift = !stickyShift;
+  updateShift();
   report(
     shifted
       ? "Shift on. Secondary panel functions are available."
       : "Shift off.",
   );
-});
+}).setAttribute("aria-keyshortcuts", "Shift");
+
+function updateShift() {
+  const next = stickyShift || shiftKeys.size > 0;
+  if (next === shifted) return;
+  shifted = next;
+  tempoTaps.length = 0;
+  render();
+}
 
 control(
   ".left-rail",
@@ -922,10 +950,7 @@ control(
   ".left-rail",
   "Note",
   "Note",
-  () =>
-    chooseMode(
-      shifted && track < 4 && mode !== "Expanded" ? "Expanded" : "Note",
-    ),
+  () => cycleView("Note", "Expanded"),
   "Expand",
 );
 control(
@@ -936,6 +961,7 @@ control(
     if (shifted) {
       fixed = !fixed;
       report(fixed ? "Fixed velocity on." : "Fixed velocity off.");
+      render();
     } else chooseMode("Velocity");
   },
   "Fixed",
@@ -944,14 +970,14 @@ control(
   ".left-rail",
   "Gate",
   "Gate",
-  () => chooseMode(shifted ? "Microstep" : "Gate"),
+  () => cycleView("Gate", "Microstep"),
   "Micro Step",
 );
 control(
   ".left-rail",
   "Pattern settings",
-  "Pattern",
-  () => chooseMode(shifted ? "Probability" : "Pattern settings"),
+  "Pattern Settings",
+  () => cycleView("Pattern settings", "Probability"),
   "Probability",
 );
 control(
@@ -962,6 +988,7 @@ control(
     if (shifted) {
       viewLock = !viewLock;
       report(viewLock ? "View lock on." : "View lock off.");
+      render();
     } else chooseMode("Patterns");
   },
   "View Lock",
@@ -971,25 +998,20 @@ control(
   ".right-rail",
   "Effects",
   "FX",
-  () => chooseMode(shifted ? "Sidechain" : "FX"),
+  () => cycleView("FX", "Sidechain"),
   "Side Chain",
 );
-control(
-  ".right-rail",
-  "Record",
-  "●",
-  () => {
-    if (shifted) {
-      quantized = !quantized;
-      report(
-        quantized ? "Record quantization on." : "Record quantization off.",
-      );
-      render();
-    } else toggleRecord();
-  },
-  "Quantise",
-).classList.add("record");
+control(".right-rail", "Record", "●", recordAction, "Quantise").classList.add(
+  "record",
+);
 control(".right-rail", "Play", "▶", play).classList.add("play");
+function recordAction() {
+  if (!shifted) return toggleRecord();
+  quantized = !quantized;
+  report(quantized ? "Record quantization on." : "Record quantization off.");
+  render();
+}
+
 function toggleRecord() {
   recording = !recording;
   report(
@@ -1109,14 +1131,26 @@ document.addEventListener("focusin", (event) => {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Tab") pointerKey = null;
   if (
+    event.key === "Shift" &&
+    !main.inert &&
+    !event.isComposing &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.target.closest("input, select, textarea, [contenteditable], dialog")
+  ) {
+    shiftKeys.add(event.code);
+    updateShift();
+    return;
+  }
+  if (
     !performanceShortcuts.checked ||
     main.inert ||
     event.defaultPrevented ||
     event.isComposing ||
     event.altKey ||
     event.ctrlKey ||
-    event.metaKey ||
-    event.shiftKey
+    event.metaKey
   )
     return;
 
@@ -1140,7 +1174,8 @@ document.addEventListener("keydown", (event) => {
     (key === " " && (!button || button === pointerKey || grid.contains(button)))
   )
     return run(play);
-  if (key === "r" || key === "R") return run(toggleRecord);
+  if (key === "r" || key === "R") return run(recordAction);
+  if (event.shiftKey) return;
   if (/^[1-8]$/.test(key)) return run(() => changeTrack(Number(key) - 1));
 
   const note = key.length === 1 ? noteKeys.indexOf(key.toLowerCase()) : -1;
@@ -1152,6 +1187,17 @@ document.addEventListener("keydown", (event) => {
   ) {
     run(() => pressPad(playable));
   }
+});
+document.addEventListener("keyup", (event) => {
+  if (event.key === "Shift" && shiftKeys.delete(event.code)) updateShift();
+});
+function releaseShiftKeys() {
+  shiftKeys.clear();
+  updateShift();
+}
+window.addEventListener("blur", releaseShiftKeys);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) releaseShiftKeys();
 });
 
 function paintPad(
@@ -1196,9 +1242,6 @@ function render() {
   const playing = Boolean(transport?.timer);
   chainButton.hidden = mode !== "Mixer";
   chainButton.setAttribute("aria-pressed", choosingScenes);
-  controls
-    .get("Projects")
-    .setAttribute("aria-controls", shifted ? "pack-tools" : "project-tools");
   syncToolButtons();
   setActive("Note", mode === "Note" || mode === "Expanded");
   setActive("Preset", mode === "Preset" || mode === "Sample Flip");
@@ -1215,6 +1258,7 @@ function render() {
   setActive("Play", playing);
   setActive("Record", recording);
   setActive("Shift", shifted);
+  main.classList.toggle("shifted", shifted);
   setActive("Clear", shifted ? metronome : clearing);
   setActive("Duplicate", copying);
   const pageLabel = soundPageSize()
