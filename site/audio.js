@@ -390,6 +390,16 @@ export class GrooveAudio {
     this.startVoice(path, [source], time, time + length, fromTransport);
   }
 
+  click(time) {
+    const oscillator = this.context.createOscillator();
+    const level = this.context.createGain();
+    oscillator.frequency.value = 1340;
+    level.gain.setValueAtTime(0.16, time);
+    level.gain.exponentialRampToValueAtTime(0.001, time + 0.027);
+    oscillator.connect(level).connect(this.output);
+    this.startVoice({ nodes: [level] }, [oscillator], time, time + 0.028, true);
+  }
+
   silenceTransport() {
     for (const voice of this.scheduled) voice.stop(this.context.currentTime);
     this.scheduled.clear();

@@ -14,6 +14,12 @@ export const scale = [0, 2, 3, 5, 7, 8, 10];
 export const rates = [4, 8 / 3, 2, 4 / 3, 1, 2 / 3, 1 / 2, 1 / 4];
 export const directions = ["Forward", "Reverse", "Bounce", "Random"];
 
+export function stepDuration(bpm, rate, swing, step) {
+  return (
+    (15 / bpm) * rates[rate] * (1 + ((step % 2 ? -1 : 1) * (swing - 50)) / 50)
+  );
+}
+
 export function emptyStep() {
   return {
     notes: [],
@@ -115,6 +121,8 @@ export class Transport {
     this.parts = parts;
     this.playStep = playStep;
     this.bpm = 124;
+    this.swing = 50;
+    this.click = false;
     this.lanes = [];
     this.timer = null;
     this.revision = 0;
@@ -122,8 +130,10 @@ export class Transport {
   }
 
   start() {
+    this.nextBeat = this.audio.context.currentTime + 0.035;
     this.lanes = this.parts.map(() => ({
-      nextTime: this.audio.context.currentTime + 0.035,
+      nextTime: this.nextBeat,
+      step: 0,
       patternIndex: 0,
       position: 0,
       order: [],
@@ -146,6 +156,11 @@ export class Transport {
   }
 
   schedule(now = this.audio.context.currentTime) {
+    if (this.nextBeat < now) this.nextBeat = now + 0.012;
+    while (this.nextBeat < now + 0.065) {
+      if (this.click) this.audio.click(this.nextBeat);
+      this.nextBeat += 60 / this.bpm;
+    }
     for (const lane of this.lanes) {
       if (lane.nextTime < now) lane.nextTime = now + 0.012;
     }
@@ -164,6 +179,7 @@ export class Transport {
         for (const item of this.lanes) {
           item.nextTime = lane.nextTime;
           item.position = 0;
+          item.step = 0;
           item.patternIndex = 0;
           item.order = [];
         }
@@ -185,7 +201,12 @@ export class Transport {
       const slot = part.chain[lane.patternIndex];
       const pattern = part.patterns[slot];
       const index = lane.order[lane.position];
-      const duration = (15 / this.bpm) * rates[pattern.rate];
+      const duration = stepDuration(
+        this.bpm,
+        pattern.rate,
+        this.swing,
+        lane.step++,
+      );
       const { step, tieLength } = playbackStep(
         pattern,
         lane.order,

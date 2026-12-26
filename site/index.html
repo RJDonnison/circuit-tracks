@@ -41,7 +41,10 @@
           <div class="right-rail" role="group" aria-label="Performance"></div>
         </div>
       </div>
-      <label class="tempo-field" id="tempo-field" hidden>Tempo <input id="tempo" type="number" min="40" max="240" value="124"> BPM</label>
+      <div class="tempo-field" id="tempo-field" role="group" aria-label="Tempo and swing" hidden>
+        <label>Tempo <input id="tempo" type="number" min="40" max="240" value="124"> BPM</label>
+        <label>Swing <input id="swing" type="number" min="20" max="80" value="50"> %</label>
+      </div>
       <figcaption>
         <span id="view-description" role="status">Press Play to hear the starter beat, or tap a pad to play.</span>
         <details class="control-help">
@@ -49,6 +52,7 @@
           <p id="pad-keys">In the pad grid, use the arrow keys to move and Enter or Space to trigger a pad. P starts or stops playback. R arms or disarms recording.</p>
           <p>In Note and Expanded Note, use A S D F G H J K and Z X C V B N M , to play the first 16 note pads. On drum tracks, use A S D F.</p>
           <p>Drag dials up or down, or tap the top or bottom to nudge the value. With a dial focused, use the arrow keys or Home and End.</p>
+          <p>Tempo opens the tempo and swing controls. With Shift lit, tap Tempo at least three times to set the BPM, or press Clear to toggle the metronome.</p>
         </details>
       </figcaption>
     </figure>

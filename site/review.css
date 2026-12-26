@@ -200,7 +200,7 @@ main { margin-block: clamp(12px, 5vh, 64px); }
 .pad.edit-step { box-shadow: inset 0 0 0 2px #eef3cf; }
 .pad.outside:not(.hit, .cursor) { background: #323833; }
 .pad { overflow-wrap: anywhere; padding-inline: .12cqw; }
-.tempo-field { display: inline-flex; align-items: center; gap: .5em; margin-top: 12px; }
+.tempo-field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5em 1em; margin-top: 12px; }
 .tempo-field[hidden] { display: none; }
 .tempo-field input { font: inherit; inline-size: 5em; }
 .control-help { margin-top: .75em; max-inline-size: 64ch; }

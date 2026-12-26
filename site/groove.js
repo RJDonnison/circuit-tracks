@@ -32,7 +32,7 @@ import {
   noteName,
   patternOrder,
   playbackStep,
-  rates,
+  stepDuration,
   emptyStep,
   newPattern,
   directions,
@@ -123,6 +123,9 @@ let transport;
 let volume = 0.72;
 let filter = 1;
 let bpm = 124;
+let swing = 50;
+let metronome = false;
+const tempoTaps = [];
 const channels = Array.from({ length: 10 }, defaultChannel);
 const effects = defaultEffects();
 const scenes = Array(16).fill(null);
@@ -258,6 +261,8 @@ async function enableAudio() {
           tieLength,
         ),
     );
+    transport.swing = swing;
+    transport.click = metronome;
     applyMaster();
     applyMix();
     audio.mix.setEffects(effects, bpm);
@@ -650,23 +655,55 @@ control(utility, "Step page 1–16", "1–16", () => {
   }
   render();
 });
-const tempoButton = control(utility, "Tempo", "Tempo", () => {
-  const field = document.querySelector(".tempo-field");
-  field.hidden = !field.hidden;
-  if (!field.hidden) document.querySelector("#tempo").focus();
-});
-control(utility, "Clear", "Clear", () => {
-  clearing = !clearing;
-  copying = false;
-  render();
-  report(
-    clearing
-      ? mode === "Mixer"
-        ? "Pick a scene to clear."
-        : "Pick a step or pattern to clear."
-      : "Clear cancelled.",
-  );
-});
+const tempoButton = control(
+  utility,
+  "Tempo",
+  "Tempo",
+  () => {
+    if (shifted) {
+      const now = performance.now();
+      if (now - tempoTaps.at(-1) > 1600) tempoTaps.length = 0;
+      tempoTaps.push(now);
+      if (tempoTaps.length > 5) tempoTaps.shift();
+      if (tempoTaps.length >= 3) {
+        const tapped = Math.round(
+          (60000 * (tempoTaps.length - 1)) / (now - tempoTaps[0]),
+        );
+        setTempo(Math.max(40, Math.min(240, tapped)));
+        report(`Tap tempo: ${bpm} BPM.`);
+      } else report("Tap Tempo at least three times.");
+      return;
+    }
+    showTempo(tempoField.hidden);
+    if (!tempoField.hidden) tempo.focus();
+  },
+  "Tap",
+);
+control(
+  utility,
+  "Clear",
+  "Clear",
+  () => {
+    if (shifted) {
+      metronome = !metronome;
+      if (transport) transport.click = metronome;
+      render();
+      report(metronome ? "Metronome on." : "Metronome off.");
+      return;
+    }
+    clearing = !clearing;
+    copying = false;
+    render();
+    report(
+      clearing
+        ? mode === "Mixer"
+          ? "Pick a scene to clear."
+          : "Pick a step or pattern to clear."
+        : "Clear cancelled.",
+    );
+  },
+  "Click",
+);
 control(
   utility,
   "Duplicate",
@@ -717,6 +754,7 @@ control(
 );
 control(utility, "Shift", "Shift", () => {
   shifted = !shifted;
+  tempoTaps.length = 0;
   render();
   report(
     shifted
@@ -942,7 +980,7 @@ function render() {
   setActive("Play", playing);
   setActive("Record", recording);
   setActive("Shift", shifted);
-  setActive("Clear", clearing);
+  setActive("Clear", shifted ? metronome : clearing);
   setActive("Duplicate", copying);
   const pageLabel = soundPageSize()
     ? track >= 4 && soundPage * soundPageSize() >= sampleCount
@@ -1341,25 +1379,41 @@ function renderMixPanel() {
 }
 
 const tempo = document.querySelector("#tempo");
+const swingField = document.querySelector("#swing");
+const tempoField = document.querySelector("#tempo-field");
 tempoButton.setAttribute("aria-controls", "tempo-field");
 tempoButton.setAttribute("aria-expanded", "false");
-tempoButton.addEventListener("click", () =>
-  tempoButton.setAttribute("aria-expanded", !tempo.closest("label").hidden),
-);
-tempo.addEventListener("input", () => {
-  if (!tempo.value || !tempo.validity.valid) return;
-  bpm = Number(tempo.value);
+
+function showTempo(open) {
+  tempoField.hidden = !open;
+  tempoButton.setAttribute("aria-expanded", open);
+}
+
+function setTempo(value) {
+  bpm = value;
+  if (tempo.valueAsNumber !== bpm) tempo.value = bpm;
   document.querySelector("#bpm").textContent = bpm;
   if (transport) transport.bpm = bpm;
   audio?.mix.setEffects(effects, bpm);
+}
+tempo.addEventListener("input", () => {
+  if (tempo.value && tempo.validity.valid) setTempo(tempo.valueAsNumber);
 });
 tempo.addEventListener("change", () => {
   if (!tempo.value || !tempo.validity.valid) tempo.value = bpm;
 });
-tempo.addEventListener("keydown", (event) => {
+swingField.addEventListener("input", () => {
+  if (!swingField.value || !swingField.validity.valid) return;
+  swing = swingField.valueAsNumber;
+  if (transport) transport.swing = swing;
+});
+swingField.addEventListener("change", () => {
+  if (!swingField.value || !swingField.validity.valid) swingField.value = swing;
+});
+tempoField.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !event.defaultPrevented) {
     event.preventDefault();
-    tempoButton.click();
+    showTempo(false);
     tempoButton.focus();
   }
 });
@@ -1500,6 +1554,7 @@ function snapshot() {
     pack,
     samples,
     bpm,
+    swing,
     volume,
     filter,
     octave,
@@ -1529,6 +1584,8 @@ function restoreProject(project) {
   scenes.splice(0, 16, ...state.scenes);
   for (const key of Object.keys(effects)) effects[key] = state.effects[key];
   ({ bpm, volume, filter, octave, scaleName } = state);
+  swing = state.swing ?? 50;
+  swingField.value = swing;
   if (playing) bpm = previousBpm;
   if (/^(?:[1-9]|[1-5][0-9]|6[0-4])$/.test(state.slot))
     projectSlot.value = state.slot;
@@ -1542,7 +1599,10 @@ function restoreProject(project) {
   applyMaster();
   applyMix();
   audio?.mix.setEffects(effects, bpm);
-  if (transport) transport.bpm = bpm;
+  if (transport) {
+    transport.bpm = bpm;
+    transport.swing = swing;
+  }
   if (playing) transport.start();
   render();
 }
@@ -1770,15 +1830,21 @@ function renderArrangement(state, sections, length, tail = 0) {
       const chain = arrangement.chains[index];
       let time = start;
       let slot = 0;
+      let beatStep = 0;
       while (time < end - 0.001) {
         const pattern = part.patterns[chain[slot]];
         const order = patternOrder(pattern, random);
-        const duration = (15 / state.bpm) * rates[pattern.rate];
         for (
           let position = 0;
           position < order.length && time < end - 0.001;
-          position++, time += duration
+          position++
         ) {
+          const duration = stepDuration(
+            state.bpm,
+            pattern.rate,
+            state.swing ?? 50,
+            beatStep++,
+          );
           const { step, tieLength } = playbackStep(pattern, order, position);
           triggerStep(
             engine,
@@ -1792,6 +1858,7 @@ function renderArrangement(state, sections, length, tail = 0) {
             tieLength,
             random,
           );
+          time += duration;
         }
         slot = (slot + 1) % chain.length;
       }

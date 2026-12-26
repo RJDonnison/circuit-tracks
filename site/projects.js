@@ -96,6 +96,7 @@ export function validProject(project) {
     (project.samples === undefined ||
       list(project.samples, customSampleCount, validSample)) &&
     between(project.bpm, 20, 400) &&
+    (project.swing === undefined || integer(project.swing, 20, 80)) &&
     unit(project.volume) &&
     unit(project.filter) &&
     integer(project.octave, -3, 2) &&
