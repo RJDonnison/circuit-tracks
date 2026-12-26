@@ -1,8 +1,6 @@
 import { GrooveAudio } from "./audio.js";
 import { mountCapture } from "./capture.js";
-import { mountPlayers } from "./players.js";
-import { demoNames, demoProject, soundManifest } from "./library.js";
-import { mountLessons } from "./learn.js";
+import { demoNames, demoProject } from "./library.js";
 import { customSampleCount, importSample } from "./samples.js";
 import { defaultChannel, defaultEffects, roomNames } from "./mix.js";
 import {
@@ -17,10 +15,8 @@ import {
 import {
   drumMacros,
   factoryMacros,
-  filters,
   hasFactoryPatch,
   makePatch,
-  modulation,
   packNames,
   patchCount,
   patchName,
@@ -28,8 +24,6 @@ import {
   sampleNames,
   synthMacros,
   upgradeSoundMacros,
-  voiceModes,
-  waves,
 } from "./sounds.js";
 import {
   newSession,
@@ -51,6 +45,68 @@ const controls = new Map();
 const pads = [];
 const grid = document.querySelector(".pads");
 const noteKeys = "asdfghjkzxcvbnm,";
+const performanceShortcuts = document.querySelector("#performance-shortcuts");
+const main = document.querySelector("main");
+const toolWorkspace = document.querySelector(".tool-workspace");
+const toolPanels = [
+  ...toolWorkspace.querySelectorAll(".workspace-tools > section"),
+];
+const closeToolButton = document.querySelector("#close-tool");
+const viewTool = document.querySelector("#view-tool");
+const soundsTool = document.querySelector("#sounds-tool");
+const helpTool = document.querySelector("#help-tool");
+let activeTool = null;
+let toolOpener = null;
+
+function syncToolButtons() {
+  for (const button of [
+    viewTool,
+    soundsTool,
+    helpTool,
+    controls.get("Projects"),
+    controls.get("Save"),
+  ]) {
+    button.setAttribute(
+      "aria-expanded",
+      button.getAttribute("aria-controls") === activeTool &&
+        (button !== controls.get("Save") || shifted),
+    );
+  }
+}
+
+function openTool(id, opener, focus) {
+  if (id && id === activeTool && opener === toolOpener) {
+    closeTool();
+    return;
+  }
+  activeTool = id;
+  toolOpener = opener;
+  toolWorkspace.hidden = !id;
+  for (const panel of toolPanels) panel.hidden = panel.id !== id;
+  syncToolButtons();
+  if (id) (focus ?? document.getElementById(id).querySelector("h2")).focus();
+}
+
+function closeTool() {
+  const opener = toolOpener;
+  openTool(null);
+  (opener?.hidden ? controls.get("Mixer") : opener)?.focus();
+}
+
+for (const button of [viewTool, soundsTool, helpTool]) {
+  button.addEventListener("click", () => {
+    openTool(button.getAttribute("aria-controls"), button);
+  });
+}
+closeToolButton.addEventListener("click", closeTool);
+toolWorkspace.addEventListener("keydown", (event) => {
+  if (
+    event.key === "Escape" &&
+    !event.defaultPrevented &&
+    !event.target.closest("select, video, input[type=file]")
+  )
+    closeTool();
+});
 const encoders = [];
 const status = document.querySelector("#view-description");
 const colors = [
@@ -66,10 +122,10 @@ const colors = [
 const modes = {
   Note: "Steps above, playable notes or drums below.",
   Mixer:
-    "Mute tracks on the top row. Use the bottom two rows to launch scenes. Shift + scene saves it; Clear + scene deletes it.",
-  FX: "Choose one of 16 delays or 8 reverbs. Set sends in Mixer & effects.",
+    "Top row mutes. Lower rows launch scenes. Shift + scene saves; Clear + scene deletes.",
+  FX: "Choose one of 16 delays or 8 reverbs. Set sends in Mix controls.",
   Sidechain:
-    "Choose a drum track to trigger ducking. Set the amount for each track in Mixer & effects.",
+    "Choose a drum track to trigger ducking. Set the amount for each track in Mix controls.",
   Scales: "Choose a root on the upper pads and a scale on the lower pads.",
   Expanded: "All pads play notes. Press Shift and Note to return.",
   Patterns:
@@ -133,6 +189,8 @@ let patternPage = 0;
 let soundPage = 0;
 let pack = 0;
 let samples = Array(customSampleCount).fill(null);
+let legacyPlayers;
+const capture = mountCapture(() => (transport?.timer ? audio : null));
 let selectedStep = 0;
 let focusedPad = 0;
 let slots = Array(8).fill(0);
@@ -354,6 +412,7 @@ function applyMaster() {
 async function play() {
   if (starting) return;
   if (transport?.timer) {
+    capture.stop();
     transport.stop();
     if (queuedScene != null) launchScene(queuedScene);
     transport.boundary = null;
@@ -366,7 +425,8 @@ async function play() {
   }
   starting = true;
   try {
-    await enableAudio();
+    const engine = await enableAudio();
+    await capture.startIfArmed(engine);
     transport.bpm = bpm;
     if (sceneChain.length) queueScene(sceneChain[0]);
     transport.start();
@@ -818,23 +878,22 @@ control(
   "Save",
   "Save",
   () => {
-    if (shifted) showProjects();
+    if (shifted) showProjects("Save");
     else void saveSlot();
   },
   "Setup",
-);
+).setAttribute("aria-controls", "project-tools");
 control(
   utility,
   "Projects",
   "Projects",
   () => {
     if (shifted) {
-      packTools.open = true;
-      packSelect.focus();
-    } else showProjects();
+      openTool("pack-tools", controls.get("Projects"));
+    } else showProjects("Projects");
   },
   "Packs",
-);
+).setAttribute("aria-controls", "project-tools");
 control(utility, "Shift", "Shift", () => {
   shifted = !shifted;
   tempoTaps.length = 0;
@@ -919,22 +978,51 @@ control(
       report(
         quantized ? "Record quantization on." : "Record quantization off.",
       );
-    } else {
-      recording = !recording;
-      report(
-        recording
-          ? "Record armed. Select a step or play the pads during playback."
-          : "Record off.",
-      );
-    }
-    render();
+      render();
+    } else toggleRecord();
   },
   "Quantise",
 ).classList.add("record");
 control(".right-rail", "Play", "▶", play).classList.add("play");
+function toggleRecord() {
+  recording = !recording;
+  report(
+    recording
+      ? "Note recording armed. Select a step or play the pads during playback."
+      : "Note recording off.",
+  );
+  render();
+}
+
+try {
+  performanceShortcuts.checked =
+    localStorage.getItem("groove-performance-shortcuts") !== "off";
+} catch {}
+function updateShortcutLabels() {
+  for (const [name, keys] of [
+    ["Play", "Space P"],
+    ["Record", "R"],
+    ...tracks.map((name, index) => [name, String(index + 1)]),
+  ]) {
+    const key = controls.get(name);
+    if (performanceShortcuts.checked)
+      key.setAttribute("aria-keyshortcuts", keys);
+    else key.removeAttribute("aria-keyshortcuts");
+  }
+}
+performanceShortcuts.addEventListener("change", () => {
+  updateShortcutLabels();
+  try {
+    localStorage.setItem(
+      "groove-performance-shortcuts",
+      performanceShortcuts.checked ? "on" : "off",
+    );
+  } catch {}
+});
 tracks.forEach((label, index) =>
   control(".tracks", label, label, () => changeTrack(index)),
 );
+updateShortcutLabels();
 
 for (let index = 0; index < 32; index++) {
   if (index % 8 === 0) {
@@ -1003,9 +1091,52 @@ grid.addEventListener("keydown", (event) => {
     event.preventDefault();
     return;
   }
-  if (!event.repeat && key.toLowerCase() === "p") void play();
-  if (!event.repeat && key.toLowerCase() === "r")
-    controls.get("Record").click();
+});
+
+let pointerKey = null;
+document.addEventListener("pointerdown", (event) => {
+  pointerKey = event.target.closest(".instrument .key");
+});
+document.addEventListener("focusin", (event) => {
+  if (event.target !== pointerKey) pointerKey = null;
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Tab") pointerKey = null;
+  if (
+    !performanceShortcuts.checked ||
+    main.inert ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey
+  )
+    return;
+
+  const target = event.target;
+  if (
+    target.closest(
+      "input, select, textarea, [contenteditable], audio, video, dialog, a, summary, .tool-workspace, .session-bar",
+    )
+  )
+    return;
+  const { key } = event;
+  const button = target.closest("button");
+  if (button && !button.closest(".instrument")) return;
+  const run = (action) => {
+    event.preventDefault();
+    if (!event.repeat) action();
+  };
+  if (
+    key === "p" ||
+    key === "P" ||
+    (key === " " && (!button || button === pointerKey || grid.contains(button)))
+  )
+    return run(play);
+  if (key === "r" || key === "R") return run(toggleRecord);
+  if (/^[1-8]$/.test(key)) return run(() => changeTrack(Number(key) - 1));
+
   const note = key.length === 1 ? noteKeys.indexOf(key.toLowerCase()) : -1;
   const playable = mode === "Note" ? note + 16 : note;
   if (
@@ -1013,8 +1144,7 @@ grid.addEventListener("keydown", (event) => {
     pads[playable]?.dataset.direct &&
     (mode === "Note" || mode === "Expanded")
   ) {
-    event.preventDefault();
-    if (!event.repeat) pressPad(playable);
+    run(() => pressPad(playable));
   }
 });
 
@@ -1060,6 +1190,11 @@ function render() {
   const playing = Boolean(transport?.timer);
   chainButton.hidden = mode !== "Mixer";
   chainButton.setAttribute("aria-pressed", choosingScenes);
+  viewTool.hidden = !["Mixer", "FX", "Sidechain"].includes(mode);
+  controls
+    .get("Projects")
+    .setAttribute("aria-controls", shifted ? "pack-tools" : "project-tools");
+  syncToolButtons();
   setActive("Note", mode === "Note" || mode === "Expanded");
   setActive("Preset", mode === "Preset" || mode === "Sample Flip");
   setActive("Mixer", mode === "Mixer");
@@ -1283,9 +1418,7 @@ function render() {
   pads.forEach((pad, index) => {
     pad.tabIndex = index === focusedPad ? 0 : -1;
   });
-  renderPatchEditor();
   renderMixPanel();
-  refreshLesson({ parts, scenes, recording, arrangementExported });
 }
 
 function paintStepValue(index, step, current) {
@@ -1326,151 +1459,29 @@ function shortTrack(index) {
   return `${index < 2 ? "S" : index < 4 ? "M" : "D"}${index < 4 ? (index % 2) + 1 : index - 3}`;
 }
 
-const patchFields = document.querySelector(".patch-fields");
-const patchTrack = document.querySelector("#patch-track");
-const patchControls = [];
-function patchField(label, options, read, write) {
-  const field = document.createElement("label");
-  field.textContent = label;
-  const input = document.createElement(options ? "select" : "input");
-  if (options) {
-    for (const [value, text] of options) input.add(new Option(text, value));
-  } else {
-    input.type = "range";
-    input.min = 0;
-    input.max = 1;
-    input.step = 0.01;
-  }
-  input.addEventListener("input", () => {
-    const part = parts[track];
-    if (!part.patch) return;
-    write(part, options ? input.value : input.valueAsNumber);
-    render();
-  });
-  field.append(input);
-  patchFields.append(field);
-  patchControls.push({ input, read });
-}
-
-for (const [property, label, values] of [
-  ["waveA", "Oscillator A", waves],
-  ["waveB", "Oscillator B", waves],
-  ["octave", "Oscillator B octave", [-2, -1, 0, 1, 2]],
-  ["filter", "Filter mode", filters],
-  ["mode", "Voice mode", voiceModes],
-  ["target", "LFO destination", modulation],
-]) {
-  patchField(
-    label,
-    values.map((value) => [value, value]),
-    (part) => part.patch[property],
-    (part, value) => {
-      part.patch[property] = property === "octave" ? Number(value) : value;
-    },
-  );
-}
-patchField(
-  "LFO speed",
-  null,
-  (part) => part.patch.lfoRate,
-  (part, value) => {
-    part.patch.lfoRate = value;
-  },
-);
-for (const [key, label] of synthMacros) {
-  patchField(
-    label,
-    null,
-    (part) => {
-      const index = part.patch.macros.indexOf(key);
-      return index < 0 ? part.patch.values[key] : part.settings[index];
-    },
-    (part, value) => {
-      part.patch.values[key] = value;
-      part.patch.macros.forEach((target, index) => {
-        if (target === key) part.settings[index] = value;
-      });
-    },
-  );
-}
-for (let index = 0; index < 8; index++) {
-  patchField(
-    `Macro ${index + 1}`,
-    synthMacros,
-    (part) => part.patch.macros[index],
-    (part, value) => {
-      const previous = part.patch.macros[index];
-      const other = part.patch.macros.indexOf(value);
-      if (other === index) return;
-      part.patch.values[previous] = part.settings[index];
-      if (other >= 0) {
-        part.patch.macros[other] = previous;
-        [part.settings[index], part.settings[other]] = [
-          part.settings[other],
-          part.settings[index],
-        ];
-      } else part.settings[index] = part.patch.values[value];
-      part.patch.macros[index] = value;
-      for (const pattern of part.patterns) {
-        for (const step of pattern.steps) {
-          const old = step.macros[index];
-          if (other >= 0 && step.macros[other] != null)
-            step.macros[index] = step.macros[other];
-          else delete step.macros[index];
-          if (other >= 0) {
-            if (old != null) step.macros[other] = old;
-            else delete step.macros[other];
-          }
-        }
-      }
-    },
-  );
-}
-
-function renderPatchEditor() {
-  const part = parts[track];
-  patchTrack.textContent = part.patch
-    ? `${tracks[track]} · ${part.patch.name}`
-    : "Select a Synth or MIDI track to edit its internal synth.";
-  patchFields.hidden = !part.patch;
-  if (part.patch) {
-    for (const { input, read } of patchControls) input.value = read(part);
-  }
-}
-
-const players = mountPlayers(
-  document.querySelector(".audio-players"),
-  enableAudio,
-  recoverSoon,
-);
-
 const mixFields = document.querySelector("#mix-fields");
-const mixTrack = document.createElement("select");
-tracks
-  .concat("Player 1", "Player 2")
-  .forEach((name, index) => mixTrack.add(new Option(name, index)));
-function addMixField(name, input) {
+const mixTrack = document.querySelector("#mix-track");
+function addMixField(group, name, input) {
   const label = document.createElement("label");
   label.append(name, input);
-  mixFields.append(label);
+  mixFields.querySelector(`#mix-${group}-fields`).append(label);
 }
-addMixField("Mix channel", mixTrack);
 const mixControls = [
-  ["level", "Channel level"],
-  ["pan", "Pan"],
-  ["delay", "Delay send"],
-  ["reverb", "Reverb send"],
-  ["duck", "Sidechain amount"],
-  ["muted", "Mute channel"],
-].map(([key, name]) => {
+  ["channel", "level", "Level"],
+  ["channel", "pan", "Pan"],
+  ["channel", "muted", "Mute"],
+  ["send", "delay", "Delay send"],
+  ["send", "reverb", "Reverb send"],
+  ["send", "duck", "Sidechain"],
+].map(([group, key, name]) => {
   const input = document.createElement("input");
   input.type = key === "muted" ? "checkbox" : "range";
   input.min = key === "pan" ? -1 : 0;
   input.max = 1;
   input.step = 0.01;
-  addMixField(name, input);
+  addMixField(group, name, input);
   input.addEventListener("input", () => {
-    channels[mixTrack.value][key] =
+    channels[track][key] =
       key === "muted" ? input.checked : input.valueAsNumber;
     applyMix();
     render();
@@ -1479,16 +1490,16 @@ const mixControls = [
 });
 const compressor = document.createElement("input");
 compressor.type = "checkbox";
-addMixField("Master compressor", compressor);
+addMixField("master", "Compressor", compressor);
 compressor.addEventListener("change", () => {
   effects.compressor = compressor.checked;
   audio?.mix.setEffects(effects, bpm);
 });
-mixTrack.addEventListener("change", renderMixPanel);
 function renderMixPanel() {
+  mixTrack.textContent = tracks[track];
   for (const { key, input } of mixControls) {
-    if (key === "muted") input.checked = channels[mixTrack.value].muted;
-    else input.value = channels[mixTrack.value][key];
+    if (key === "muted") input.checked = channels[track].muted;
+    else input.value = channels[track][key];
   }
   compressor.checked = effects.compressor;
 }
@@ -1533,150 +1544,212 @@ tempoField.addEventListener("keydown", (event) => {
   }
 });
 
-const projectTools = document.querySelector("#project-tools");
 const projectSlot = document.querySelector("#project-slot");
 const projectMessage = document.querySelector("#project-status");
-const packTools = document.querySelector("#pack-tools");
-const packSelect = document.querySelector("#sound-pack");
 const packStatus = document.querySelector("#pack-status");
-const demoSelect = document.querySelector("#factory-demo");
-const sampleSlot = document.querySelector("#sample-slot");
+const demoStatus = document.querySelector("#demo-status");
 const sampleFile = document.querySelector("#sample-file");
 const sampleStatus = document.querySelector("#sample-status");
-for (let index = 0; index < customSampleCount; index++)
-  sampleSlot.add(new Option(`Slot ${index + 1} · Empty`, index));
+const sampleSlots = document.querySelector("#sample-slots");
+const changeDialog = document.querySelector("#confirm-change");
+const changeHeading = changeDialog.querySelector("h2");
+const changeMessage = changeDialog.querySelector("p");
+const changeAction = changeDialog.querySelector('button[value="apply"]');
+
+function soundButtons(id, names, activate) {
+  const group = document.getElementById(id);
+  return names.map((name, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = name;
+    button.addEventListener("click", () => void activate(index));
+    group.append(button);
+    return button;
+  });
+}
+
+const packButtons = soundButtons("sound-packs", packNames, changePack);
+packButtons.forEach((button, index) => {
+  button.setAttribute("aria-pressed", index === pack);
+});
+soundButtons("sound-demos", demoNames, loadDemo);
+document.querySelector("#browse-presets").addEventListener("click", () => {
+  chooseMode("Preset");
+  openTool(null);
+  pads[focusedPad].focus();
+});
+
+let importingSlot;
+const sampleRows = Array.from({ length: customSampleCount }, (_, index) => {
+  const row = document.createElement("li");
+  const number = document.createElement("span");
+  number.className = "sample-number";
+  number.textContent = index + 1;
+  const name = document.createElement("span");
+  name.className = "sample-name";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.addEventListener("click", () => {
+    if (projectBusy) return;
+    importingSlot = index;
+    sampleFile.click();
+  });
+  row.append(number, name, button);
+  sampleSlots.append(row);
+  return { name, button };
+});
 
 function applySamples(next) {
   samples = next ?? Array(customSampleCount).fill(null);
   audio?.setSamples(samples);
   samples.forEach((sample, index) => {
-    sampleSlot.options[index].text =
-      `Slot ${index + 1} · ${sample?.name ?? "Empty"}`;
+    const { name, button } = sampleRows[index];
+    const action = sample ? "Replace" : "Import";
+    name.textContent = sample?.name ?? "Empty";
+    button.textContent = action;
+    button.setAttribute("aria-label", `${action} sample in slot ${index + 1}`);
   });
   sampleStatus.textContent = "";
 }
+applySamples(samples);
 
 sampleFile.addEventListener("change", async () => {
   const file = sampleFile.files[0];
   sampleFile.value = "";
-  if (!file || projectBusy) return;
-  const slot = Number(sampleSlot.value);
+  const slot = importingSlot;
+  importingSlot = undefined;
+  if (!file || slot === undefined || projectBusy) return;
   projectBusy = true;
   sampleStatus.textContent = "Importing sample…";
   try {
     const imported = await importSample(file);
+    if (
+      samples[slot] &&
+      !(await confirmChange(
+        `Replace sample in slot ${slot + 1}?`,
+        `Hits that use this slot will play ${imported.name} instead.`,
+        "Replace sample",
+      ))
+    ) {
+      sampleStatus.textContent = "Kept the current sample.";
+      return;
+    }
     const next = samples.slice();
     next[slot] = imported;
     applySamples(next);
-    sampleStatus.textContent = `Loaded ${imported.name} in slot ${slot + 1}.`;
+    sampleStatus.textContent = `Sample added to slot ${slot + 1}.`;
     recoverSoon();
     render();
   } catch (error) {
     sampleStatus.textContent = error.message.startsWith("Choose ")
       ? error.message
-      : "Could not decode that audio file.";
+      : "Could not read that audio file. Try a WAV or MP3.";
   } finally {
     projectBusy = false;
   }
 });
-packNames.forEach((name, index) => packSelect.add(new Option(name, index)));
-demoNames.forEach((name, index) => demoSelect.add(new Option(name, index)));
 for (let slot = 1; slot <= 64; slot++)
   projectSlot.add(new Option(`Slot ${slot}`, slot));
 let overwrite = null;
 let projectBusy = false;
 let recoveryTimer;
-let beforePractice;
-let arrangementExported = false;
 
-const refreshLesson = mountLessons({
-  start() {
-    if (projectBusy || starting) {
-      report(
-        "Wait for the current operation to finish before starting practice.",
-      );
-      return false;
-    }
-    beforePractice = snapshot();
-    clearTimeout(recoveryTimer);
-    void saveRecovery();
-    arrangementExported = false;
-    const practice = demoProject(0, 0, true);
-    practice.bpm = 112;
-    for (const part of practice.parts) part.patterns[0] = newPattern();
-    resetPracticePanel();
-    restoreProject(practice);
-    return true;
-  },
-  exit() {
-    resetPracticePanel();
-    restoreProject(beforePractice);
-    beforePractice = null;
-    arrangementExported = false;
-    report("Returned to your previous project.");
-  },
-});
-
-function resetPracticePanel() {
-  transport?.stop();
-  mode = "Note";
-  track = patternPage = 0;
-  recording = shifted = clearing = copying = viewLock = false;
-  startPoint = null;
+function confirmChange(title, message, action) {
+  changeHeading.textContent = title;
+  changeMessage.textContent = message;
+  changeAction.textContent = action;
+  changeDialog.returnValue = "";
+  return new Promise((resolve) => {
+    changeDialog.addEventListener(
+      "close",
+      () => resolve(changeDialog.returnValue === "apply"),
+      { once: true },
+    );
+    changeDialog.showModal();
+  });
 }
 
-function showProjects() {
-  projectTools.open = true;
-  projectSlot.focus();
+function captureBlocksChange(status) {
+  if (!capture.busy) return false;
+  status("Finish or cancel the WAV recording first.");
+  return true;
+}
+
+async function confirmProjectLoad(title, action, status) {
+  if (captureBlocksChange(status)) return false;
+  if (starting) {
+    status("Wait for playback to start, then try again.");
+    return false;
+  }
+  const confirmed = await confirmChange(
+    title,
+    "This replaces your session. Cancel to save it first.",
+    action,
+  );
+  if (!confirmed) status("Kept the current project.");
+  return confirmed;
+}
+
+function showProjects(key) {
+  openTool("project-tools", controls.get(key), projectSlot);
 }
 
 function selectPack(index) {
   if (pack !== index) audio?.selectPack(index);
   pack = index;
-  packSelect.value = pack;
+  packButtons.forEach((button, index) => {
+    button.setAttribute("aria-pressed", index === pack);
+  });
+  packStatus.textContent = "";
   overwrite = null;
   soundPage = 0;
 }
 
-packSelect.addEventListener("change", () => {
-  const next = Number(packSelect.value);
-  if (projectBusy || next === pack) {
-    packSelect.value = pack;
+function changePack(nextPack) {
+  if (projectBusy || nextPack === pack) return;
+  demoStatus.textContent = "";
+  if (captureBlocksChange((message) => (packStatus.textContent = message)))
     return;
-  }
   const synths = parts.filter((part) => part.patch);
   const factory = synths.filter((part) => hasFactoryPatch(part, pack));
-  selectPack(next);
+  selectPack(nextPack);
   for (const part of factory) setTrackPreset(part, part.preset);
-  report(
-    `${packNames[pack]} loaded.${factory.length < synths.length ? " Edited patches kept." : ""}`,
-  );
+  packStatus.textContent =
+    factory.length < synths.length ? "Edited patches kept." : "";
   render();
-});
-document.querySelector("#load-demo").addEventListener("click", () => {
+  recoverSoon();
+}
+
+async function loadDemo(demo) {
   if (projectBusy) return;
-  if (beforePractice) {
-    report("Return to your project before loading a demo.");
-    return;
+  const status = (message) => (demoStatus.textContent = message);
+  packStatus.textContent = "";
+  projectBusy = true;
+  try {
+    if (
+      !(await confirmProjectLoad(
+        `Load ${demoNames[demo]}?`,
+        "Load demo",
+        status,
+      ))
+    )
+      return;
+    restoreProject(demoProject(pack, demo));
+    status(`Loaded ${demoNames[demo]}.`);
+    await saveRecovery();
+  } catch {
+    status("Could not load the demo.");
+  } finally {
+    projectBusy = false;
   }
-  restoreProject(demoProject(pack, Number(demoSelect.value)));
-  packStatus.textContent = `Loaded ${demoNames[demoSelect.value]}.`;
-});
-document.querySelector("#sound-manifest").addEventListener("click", () => {
-  download(
-    "groove-cc0-sounds.json",
-    new Blob([JSON.stringify(soundManifest(), null, 2)], {
-      type: "application/json",
-    }),
-  );
-});
+}
 
 function snapshot() {
   return structuredClone({
     version: 1,
     pack,
     samples,
-    players: players.map((player) => player.snapshot()),
+    players: legacyPlayers,
     bpm,
     swing,
     volume,
@@ -1711,7 +1784,7 @@ function restoreProject(project) {
   }
   selectPack(state.pack ?? 0);
   applySamples(state.samples);
-  players.forEach((player, index) => player.restore(state.players?.[index]));
+  legacyPlayers = state.players;
   parts.splice(0, 8, ...state.parts);
   channels.splice(0, 10, ...state.channels);
   scenes.splice(0, 16, ...state.scenes);
@@ -1750,7 +1823,7 @@ function restoreProject(project) {
 
 function projectStatus(message) {
   projectMessage.textContent = message;
-  report(message);
+  if (activeTool !== "project-tools") report(message);
 }
 
 function slotKey(slot) {
@@ -1759,10 +1832,6 @@ function slotKey(slot) {
 
 async function saveSlot() {
   if (projectBusy) return;
-  if (beforePractice) {
-    projectStatus("Download a backup to keep this practice project.");
-    return;
-  }
   const slot = projectSlot.value;
   const key = slotKey(slot);
   const state = snapshot();
@@ -1770,18 +1839,14 @@ async function saveSlot() {
   try {
     if (overwrite !== key && (await readProject(key))) {
       overwrite = key;
-      projectStatus(
-        `Slot ${slot} already has a project. Press Save again to overwrite.`,
-      );
+      projectStatus(`Slot ${slot} is full. Press Save again to overwrite.`);
       return;
     }
     await writeProject(key, state);
     overwrite = null;
-    projectStatus(`Saved project to slot ${slot}.`);
+    projectStatus(`Saved to slot ${slot}.`);
   } catch {
-    projectStatus(
-      "Could not save the project. Download a backup to keep your changes.",
-    );
+    projectStatus("Could not save. Download a backup to keep your changes.");
   } finally {
     projectBusy = false;
   }
@@ -1793,16 +1858,20 @@ projectSlot.addEventListener("change", () => {
 document.querySelector("#save-slot").addEventListener("click", saveSlot);
 document.querySelector("#load-slot").addEventListener("click", async () => {
   if (projectBusy) return;
-  if (beforePractice) {
-    projectStatus("Return to your project before loading a slot.");
-    return;
-  }
   projectBusy = true;
   overwrite = null;
   const slot = projectSlot.value;
   try {
     const project = await readProject(slotKey(slot));
     if (project) {
+      if (
+        !(await confirmProjectLoad(
+          `Load slot ${slot}?`,
+          "Load slot",
+          projectStatus,
+        ))
+      )
+        return;
       restoreProject(project);
       await saveRecovery();
     }
@@ -1820,26 +1889,37 @@ backupButton.addEventListener("click", async () => {
   backupButton.disabled = true;
   try {
     download(`groove-slot-${state.slot}.json`, await backupBlob(state));
-    projectStatus("Project backup downloaded.");
+    projectStatus("Backup download started.");
   } catch {
     projectStatus("Could not create the project backup.");
   } finally {
     backupButton.disabled = false;
   }
 });
-document.querySelector("#restore").addEventListener("change", async (event) => {
+const restoreFile = document.querySelector("#restore");
+document.querySelector("#restore-button").addEventListener("click", () => {
+  if (!projectBusy) restoreFile.click();
+});
+restoreFile.addEventListener("change", async (event) => {
   const file = event.target.files[0];
   event.target.value = "";
   if (!file || projectBusy) return;
-  if (beforePractice) {
-    projectStatus("Return to your project before restoring a backup.");
-    return;
-  }
   projectBusy = true;
   try {
-    restoreProject(await readBackup(file));
+    const project = await readBackup(file);
+    if (!validProject(project) || !Object.hasOwn(scales, project.scaleName))
+      throw new Error("Invalid Groove backup.");
+    if (
+      !(await confirmProjectLoad(
+        "Restore this backup?",
+        "Restore backup",
+        projectStatus,
+      ))
+    )
+      return;
+    restoreProject(project);
     await saveRecovery();
-    projectStatus("Backup restored. Save it to keep a copy in this slot.");
+    projectStatus("Backup restored. Save to a slot to keep a copy.");
   } catch {
     projectStatus("Could not restore that Groove backup.");
   } finally {
@@ -1858,7 +1938,7 @@ function pendingRecovery(project) {
       pending.recoveryRevision <= (project?.recoveryRevision ?? 0)
     )
       return project;
-    pending.players = pending.players.map(
+    pending.players = pending.players?.map(
       ({ name, size, ...settings }, index) => {
         const clip = project?.players?.[index]?.clip;
         return {
@@ -1877,14 +1957,14 @@ function pendingRecovery(project) {
 async function saveRecovery() {
   clearTimeout(recoveryTimer);
   recoveryTimer = undefined;
-  const project = beforePractice ?? snapshot();
+  const project = snapshot();
   recoveryRevision = Math.max(Date.now(), recoveryRevision + 1);
   const state = { ...project, recoveryRevision };
   let pending;
   try {
     pending = JSON.stringify({
       ...state,
-      players: state.players.map(({ clip, ...settings }) => ({
+      players: state.players?.map(({ clip, ...settings }) => ({
         ...settings,
         name: clip?.name,
         size: clip?.file.size,
@@ -1897,8 +1977,7 @@ async function saveRecovery() {
   try {
     await writeProject("recovery", state);
   } catch {
-    projectMessage.textContent =
-      "Session recovery could not be saved. Download a backup.";
+    projectStatus("Session recovery could not be saved. Download a backup.");
     return false;
   }
   try {
@@ -1909,7 +1988,6 @@ async function saveRecovery() {
 }
 
 function recoverSoon(event) {
-  if (beforePractice) return;
   if (event?.type === "input") {
     clearTimeout(recoveryTimer);
     recoveryTimer = setTimeout(saveRecovery, 120);
@@ -1917,7 +1995,6 @@ function recoverSoon(event) {
     void saveRecovery();
   }
 }
-const main = document.querySelector("main");
 for (const event of ["click", "input", "change"]) {
   main.addEventListener(event, recoverSoon);
 }
@@ -1939,9 +2016,12 @@ const recoveryReady = readProject("recovery")
       recoveryRevision = project.recoveryRevision ?? 0;
       restoreProject(project);
       projectMessage.textContent = "Recovered the last session.";
+    } else {
+      changeTrack(4);
     }
   })
   .catch(() => {
+    changeTrack(4);
     projectMessage.textContent = "Local recovery is unavailable.";
   })
   .finally(() => {
@@ -1949,6 +2029,7 @@ const recoveryReady = readProject("recovery")
   });
 
 const exportButton = document.querySelector("#render-wav");
+const exportStatus = document.querySelector("#export-status");
 const exportChoice = document.querySelector("#export-arrangement");
 const exportBars = document.querySelector("#export-bars");
 exportChoice.addEventListener("change", () => {
@@ -1959,12 +2040,10 @@ exportButton.addEventListener("click", async () => {
   if (choice !== "chain" && (!exportBars.reportValidity() || !exportBars.value))
     return;
   const state = snapshot();
-  const practiceAtExport = beforePractice;
-  const arranged = choice !== "current";
   const sections =
     choice === "chain"
       ? state.sceneChain.map((index) => state.scenes[index])
-      : arranged
+      : choice === "scenes"
         ? state.scenes.filter(Boolean)
         : [
             {
@@ -1981,63 +2060,31 @@ exportButton.addEventListener("click", async () => {
     !sections.length ||
     lengths.reduce((total, length) => total + length, 0) > 180
   ) {
-    projectStatus(
-      sections.length
-        ? choice === "chain"
-          ? "Choose a shorter scene chain to export under three minutes."
-          : "Reduce the number of bars to export under three minutes."
-        : choice === "chain"
-          ? "Choose a scene chain in the Mixer first."
-          : "Save a scene in the Mixer first.",
-    );
+    exportStatus.textContent = sections.length
+      ? choice === "chain"
+        ? "Choose a shorter scene chain to export under three minutes."
+        : "Reduce the number of bars to export under three minutes."
+      : choice === "chain"
+        ? "Choose a scene chain in the Mixer first."
+        : "Save a scene in the Mixer first.";
     return;
   }
   exportButton.disabled = true;
-  projectStatus("Rendering stereo WAV…");
+  exportStatus.textContent = "Rendering stereo WAV…";
   try {
     const output = await renderArrangement(state, sections, lengths, 3);
     download(
       "groove-arrangement.wav",
       wav(output, Number(document.querySelector("#export-bits").value)),
     );
-    projectStatus("Stereo WAV downloaded.");
-    if (
-      practiceAtExport &&
-      practiceAtExport === beforePractice &&
-      arranged &&
-      sections.length >= 2
-    ) {
-      arrangementExported = true;
-      refreshLesson({ parts, scenes, recording, arrangementExported });
-    }
+    exportStatus.textContent = "Stereo WAV download started.";
   } catch {
-    projectStatus(
+    exportStatus.textContent =
       choice === "chain"
         ? "Could not render that arrangement. Try a shorter scene chain."
-        : "Could not render that arrangement. Try fewer bars.",
-    );
+        : "Could not render that arrangement. Try fewer bars.";
   } finally {
     exportButton.disabled = false;
-  }
-});
-
-const loopButton = document.querySelector("#export-loop");
-loopButton.addEventListener("click", async () => {
-  const state = demoProject(pack, Number(demoSelect.value), true);
-  const name = `${packNames[pack]}-${demoNames[demoSelect.value]}`
-    .toLowerCase()
-    .replaceAll(" ", "-");
-  const section = { chains: state.parts.map((part) => part.chain), mutes: [] };
-  loopButton.disabled = true;
-  packStatus.textContent = "Rendering loop…";
-  try {
-    const output = await renderArrangement(state, [section], [240 / state.bpm]);
-    download(`groove-${name}.wav`, wav(output, 16));
-    packStatus.textContent = "Loop WAV downloaded.";
-  } catch {
-    packStatus.textContent = "Could not render the loop.";
-  } finally {
-    loopButton.disabled = false;
   }
 });
 
@@ -2128,6 +2175,7 @@ if ("serviceWorker" in navigator) {
       );
       offerUpdate();
       updateButton.addEventListener("click", async () => {
+        if (captureBlocksChange(projectStatus)) return;
         updateButton.disabled = true;
         await recoveryReady;
         main.inert = true;
@@ -2154,5 +2202,4 @@ if ("serviceWorker" in navigator) {
       offlineStatus.textContent = "Offline setup could not complete.";
     });
 }
-mountCapture(enableAudio);
 render();

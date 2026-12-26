@@ -1,135 +1,442 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <link rel="manifest" href="./manifest.webmanifest">
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#151613">
-  <title>Groove</title>
-  <link rel="icon" href="./groove.svg" type="image/svg+xml" sizes="any">
-  <link rel="stylesheet" href="./review.css">
-  <script src="./groove.js" type="module"></script>
-</head>
-<body>
-  <main inert>
-    <section id="exercise" class="sound-tools exercise" aria-labelledby="exercise-title" hidden>
-      <h2 id="exercise-title" tabindex="-1"></h2>
-      <p id="exercise-task"></p>
-      <p><strong>On Circuit Tracks:</strong> <span id="exercise-hardware"></span></p>
-      <p id="exercise-status" role="status"></p>
-      <button type="button" id="exercise-next" disabled>Next exercise</button>
-      <button type="button" id="exercise-exit">Return to my project</button>
-    </section>
-    <figure>
-      <div class="instrument" data-direction="readout">
-        <div class="nameplate">
-          <h1 class="wordmark">groove<span>.</span></h1>
-          <span class="plate-label">Performance sequencer</span>
-          <div class="readout">
-            <span><span id="bpm">124</span> <small>BPM</small></span>
-            <span id="readout-view">Synth 1 / Note</span>
+  <head>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#151613" />
+    <title>Groove</title>
+    <link rel="icon" href="./groove.svg" type="image/svg+xml" sizes="any" />
+    <link rel="stylesheet" href="./review.css" />
+    <script src="./groove.js" type="module"></script>
+  </head>
+  <body>
+    <main class="workspace" inert>
+      <header class="session-bar tool-panel">
+        <div class="capture">
+          <div class="session-actions">
+            <button
+              type="button"
+              id="capture-performance"
+              class="capture-button tool-primary"
+            >
+              <svg aria-hidden="true" viewBox="0 0 20 20">
+                <circle
+                  class="capture-dot"
+                  cx="10"
+                  cy="10"
+                  r="5"
+                  fill="currentColor"
+                />
+                <rect
+                  class="capture-square"
+                  x="5"
+                  y="5"
+                  width="10"
+                  height="10"
+                  rx="1"
+                  fill="currentColor"
+                />
+              </svg>
+              <span>Record WAV</span>
+            </button>
+            <span id="capture-timer" hidden>0:00</span>
+            <button type="button" id="capture-download" hidden>
+              Download again
+            </button>
           </div>
+          <p id="capture-status" role="status"></p>
         </div>
-        <div class="encoders" role="group" aria-label="Sound controls"></div>
-        <div class="utility" role="group" aria-label="Utilities"></div>
-        <div class="panel">
-          <div class="left-rail" role="group" aria-label="Editing"></div>
-          <div class="center">
-            <div class="tracks" role="group" aria-label="Tracks"></div>
-            <div class="pads" role="grid" aria-label="Performance pads" aria-describedby="pad-keys"></div>
+        <div class="session-actions session-tools">
+          <button
+            type="button"
+            id="sounds-tool"
+            aria-controls="pack-tools"
+            aria-expanded="false"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M2 10h3l2-5 3 10 3-8 2 3h3" />
+            </svg>
+            Sounds
+          </button>
+          <button
+            type="button"
+            id="help-tool"
+            aria-label="Help"
+            aria-controls="help-tools"
+            aria-expanded="false"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+            >
+              <circle cx="10" cy="10" r="8" />
+              <path
+                d="M7.75 7.5a2.25 2.25 0 1 1 3.6 1.8c-.9.68-1.35 1.2-1.35 2.2"
+                stroke-linecap="round"
+              />
+              <circle
+                cx="10"
+                cy="14"
+                r=".75"
+                fill="currentColor"
+                stroke="none"
+              />
+            </svg>
+            <span>Help</span>
+          </button>
+        </div>
+      </header>
+      <div class="workspace-grid">
+        <div class="board-area">
+          <figure>
+            <div class="instrument" data-direction="readout">
+              <div class="nameplate">
+                <h1 class="wordmark">groove<span>.</span></h1>
+                <span class="plate-label">Performance sequencer</span>
+                <div class="readout">
+                  <span><span id="bpm">124</span> <small>BPM</small></span>
+                  <span id="readout-view">Drum 1 / Note</span>
+                </div>
+              </div>
+              <div
+                class="encoders"
+                role="group"
+                aria-label="Sound controls"
+              ></div>
+              <div class="utility" role="group" aria-label="Utilities"></div>
+              <div class="panel">
+                <div class="left-rail" role="group" aria-label="Editing"></div>
+                <div class="center">
+                  <div class="tracks" role="group" aria-label="Tracks"></div>
+                  <div
+                    class="pads"
+                    role="grid"
+                    aria-label="Performance pads"
+                    aria-describedby="pad-keys"
+                  ></div>
+                </div>
+                <div
+                  class="right-rail"
+                  role="group"
+                  aria-label="Performance"
+                ></div>
+              </div>
+            </div>
+            <div
+              class="tempo-field"
+              id="tempo-field"
+              role="group"
+              aria-label="Tempo and swing"
+              hidden
+            >
+              <label
+                >Tempo
+                <input
+                  id="tempo"
+                  type="number"
+                  min="40"
+                  max="240"
+                  value="124"
+                />
+                BPM</label
+              >
+              <label
+                >Swing
+                <input id="swing" type="number" min="20" max="80" value="50" />
+                %</label
+              >
+            </div>
+            <figcaption>
+              <div class="view-actions">
+                <button
+                  type="button"
+                  class="view-tool"
+                  id="chain-scenes"
+                  aria-pressed="false"
+                  hidden
+                >
+                  Chain scenes
+                </button>
+                <button
+                  type="button"
+                  class="view-tool"
+                  id="view-tool"
+                  aria-controls="mix-tools"
+                  aria-expanded="false"
+                  hidden
+                >
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M3 5h5m4 0h5M3 10h9m4 0h1M3 15h2m4 0h8M9 3v4m4 1v4m-7 1v4"
+                    />
+                  </svg>
+                  Mix controls
+                </button>
+              </div>
+              <span id="view-description" role="status"
+                >Press Play, then tap the top pads to edit the beat.</span
+              >
+              <p id="pad-keys" hidden>
+                Arrow keys move between pads. Enter triggers the focused pad.
+              </p>
+              <p class="landscape-tip">
+                Rotate your device for larger pads and labels.
+              </p>
+            </figcaption>
+          </figure>
+        </div>
+        <aside class="tool-workspace" aria-label="Groove tools" hidden>
+          <div class="workspace-tools">
+            <div class="tool-panel workspace-close">
+              <button type="button" id="close-tool" aria-label="Close panel">
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                  stroke-linecap="round"
+                >
+                  <path d="m5 5 10 10M15 5 5 15" />
+                </svg>
+              </button>
+            </div>
+            <section
+              class="tool-panel sound-tools"
+              id="help-tools"
+              aria-labelledby="help-heading"
+              hidden
+            >
+              <h2 id="help-heading" tabindex="-1">Help</h2>
+              <div class="tool-body tool-groups">
+                <p>
+                  Board Record captures notes and knob moves. Record WAV
+                  captures the mix.
+                </p>
+                <label>
+                  <input id="performance-shortcuts" type="checkbox" checked />
+                  Performance shortcuts
+                </label>
+                <dl class="shortcut-list">
+                  <dt>Play / stop</dt>
+                  <dd>
+                    <kbd>Space</kbd> on the board or background, or <kbd>P</kbd>
+                  </dd>
+                  <dt>Record notes</dt>
+                  <dd><kbd>R</kbd></dd>
+                  <dt>Select track</dt>
+                  <dd><kbd>1</kbd> to <kbd>8</kbd></dd>
+                  <dt>Play synth</dt>
+                  <dd>
+                    <kbd>A S D F G H J K</kbd><br /><kbd>Z X C V B N M ,</kbd>
+                  </dd>
+                  <dt>Play drums</dt>
+                  <dd><kbd>A S D F</kbd></dd>
+                  <dt>Focused pad</dt>
+                  <dd>
+                    Arrows move. <kbd>Enter</kbd> triggers. With shortcuts off,
+                    <kbd>Space</kbd> triggers too.
+                  </dd>
+                  <dt>Turn a dial</dt>
+                  <dd>
+                    Drag or tap up or down. Use arrows, <kbd>Home</kbd> or
+                    <kbd>End</kbd> with focus.
+                  </dd>
+                </dl>
+              </div>
+            </section>
+            <section
+              class="tool-panel sound-tools"
+              id="mix-tools"
+              aria-labelledby="mix-heading"
+              hidden
+            >
+              <h2 id="mix-heading" tabindex="-1">Mix controls</h2>
+              <div class="tool-body tool-groups" id="mix-fields">
+                <fieldset class="field-group">
+                  <legend id="mix-track">Channel</legend>
+                  <div class="patch-fields" id="mix-channel-fields"></div>
+                </fieldset>
+                <fieldset class="field-group">
+                  <legend>Sends &amp; sidechain</legend>
+                  <div class="patch-fields" id="mix-send-fields"></div>
+                </fieldset>
+                <fieldset class="field-group">
+                  <legend>Master</legend>
+                  <div class="patch-fields" id="mix-master-fields"></div>
+                </fieldset>
+              </div>
+            </section>
+            <section
+              class="tool-panel sound-tools"
+              id="project-tools"
+              aria-labelledby="project-heading"
+              hidden
+            >
+              <h2 id="project-heading" tabindex="-1">Projects</h2>
+              <div class="tool-body">
+                <div class="tool-groups">
+                  <fieldset class="field-group">
+                    <legend>Slots</legend>
+                    <div class="patch-fields">
+                      <select
+                        id="project-slot"
+                        aria-label="Project slot"
+                      ></select>
+                      <div class="control-actions">
+                        <button
+                          type="button"
+                          id="save-slot"
+                          class="tool-primary"
+                        >
+                          Save to slot
+                        </button>
+                        <button type="button" id="load-slot">Load slot</button>
+                      </div>
+                    </div>
+                  </fieldset>
+                  <fieldset class="field-group">
+                    <legend>Backups</legend>
+                    <div class="control-actions">
+                      <button type="button" id="backup">Download backup</button>
+                      <button type="button" id="restore-button">
+                        Restore backup
+                      </button>
+                      <input
+                        type="file"
+                        id="restore"
+                        accept=".json,application/json"
+                        hidden
+                      />
+                    </div>
+                  </fieldset>
+                </div>
+                <p id="project-status" role="status"></p>
+                <details class="tool-panel project-export">
+                  <summary>Export WAV</summary>
+                  <div class="tool-body">
+                    <div class="patch-fields">
+                      <label
+                        >Arrangement
+                        <select id="export-arrangement">
+                          <option value="current">Current patterns</option>
+                          <option value="scenes">Scenes in pad order</option>
+                          <option value="chain">Scene chain</option>
+                        </select></label
+                      >
+                      <label
+                        >Bars per section
+                        <input
+                          type="number"
+                          id="export-bars"
+                          min="1"
+                          max="16"
+                          value="4"
+                      /></label>
+                      <label
+                        >WAV bit depth
+                        <select id="export-bits">
+                          <option>16</option>
+                          <option>24</option>
+                        </select></label
+                      >
+                      <button
+                        type="button"
+                        id="render-wav"
+                        class="tool-primary"
+                      >
+                        Export stereo WAV
+                      </button>
+                    </div>
+                    <p>Bit depth also applies to Record WAV.</p>
+                    <p id="export-status" role="status"></p>
+                  </div>
+                </details>
+                <p id="offline-status"></p>
+                <button type="button" id="apply-update" hidden>
+                  Save and reload to update
+                </button>
+              </div>
+            </section>
+            <section
+              class="tool-panel sound-tools"
+              id="pack-tools"
+              aria-labelledby="pack-heading"
+              hidden
+            >
+              <h2 id="pack-heading" tabindex="-1">Sounds</h2>
+              <div class="tool-body sound-sections">
+                <button type="button" id="browse-presets" class="tool-primary">
+                  Browse presets on pads
+                </button>
+                <fieldset class="field-group">
+                  <legend>Packs</legend>
+                  <div id="sound-packs" class="sound-buttons sound-packs"></div>
+                  <p id="pack-status" role="status"></p>
+                </fieldset>
+                <fieldset class="field-group">
+                  <legend>Load a demo</legend>
+                  <div id="sound-demos" class="sound-buttons"></div>
+                  <p id="demo-status" role="status"></p>
+                </fieldset>
+                <fieldset class="field-group">
+                  <legend>Drum samples</legend>
+                  <p class="panel-note">
+                    Up to 4 seconds each. Find them on the last Preset or Sample
+                    Flip page.
+                  </p>
+                  <ol id="sample-slots" class="sample-slots"></ol>
+                  <input
+                    id="sample-file"
+                    type="file"
+                    accept="audio/*,.wav,.mp3,.aiff,.flac,.m4a,.ogg"
+                    hidden
+                  />
+                  <p id="sample-status" role="status"></p>
+                </fieldset>
+                <p class="panel-note">
+                  <a href="https://creativecommons.org/publicdomain/zero/1.0/"
+                    >Built-in sounds and demos: CC0</a
+                  >
+                </p>
+              </div>
+            </section>
           </div>
-          <div class="right-rail" role="group" aria-label="Performance"></div>
-        </div>
+        </aside>
       </div>
-      <div class="tempo-field" id="tempo-field" role="group" aria-label="Tempo and swing" hidden>
-        <label>Tempo <input id="tempo" type="number" min="40" max="240" value="124"> BPM</label>
-        <label>Swing <input id="swing" type="number" min="20" max="80" value="50"> %</label>
-      </div>
-      <figcaption>
-        <button type="button" id="chain-scenes" aria-pressed="false" hidden>Chain scenes</button>
-        <span id="view-description" role="status">Press Play to hear the starter beat, or tap a pad to play.</span>
-        <details class="control-help">
-          <summary>Keyboard &amp; dial controls</summary>
-          <p id="pad-keys">In the pad grid, use the arrow keys to move and Enter or Space to trigger a pad. P starts or stops playback. R arms or disarms recording.</p>
-          <p>In Note and Expanded Note, use A S D F G H J K and Z X C V B N M , to play the first 16 note pads. On drum tracks, use A S D F.</p>
-          <p>Drag dials up or down, or tap the top or bottom to nudge the value. With a dial focused, use the arrow keys or Home and End.</p>
-          <p>The master Filter is off at the centre. Turn it left to cut highs or right to cut lows.</p>
-          <p>Tempo opens the tempo and swing controls. With Shift lit, tap Tempo at least three times to set the BPM, or press Clear to toggle the metronome.</p>
-        </details>
-      </figcaption>
-    </figure>
-    <details class="sound-tools" id="learn-tools">
-      <summary>Learn Groove &amp; Circuit Tracks</summary>
-      <p>Build a beat, add a bassline, vary a pattern, arrange two scenes and export a song. Practise on the instrument above, with a Circuit Tracks equivalent for each exercise.</p>
-      <button type="button" id="start-practice">Start practice</button>
-      <a href="https://userguides.novationmusic.com/hc/en-gb/sections/25494476168082-Circuit-Tracks-User-Guide">Novation Circuit Tracks user guide</a>
-      <video controls preload="none" playsinline aria-label="From beat to song on Groove" src="./groove-walkthrough.mp4">
-        <track default kind="captions" srclang="en" label="English" src="./groove-walkthrough.vtt">
-      </video>
-      <details>
-        <summary>Walkthrough transcript</summary>
-        <ol>
-          <li>Drum 1 and Note: tap steps 1, 5, 9 and 13 to add four kicks.</li>
-          <li>Synth 1 and Note: arm Record, choose a step, then add a note on a lower pad. Repeat on several steps and disarm Record.</li>
-          <li>Patterns: use Duplicate to copy Drum 1 pattern 1 into pattern 2. Add another kick in Note view.</li>
-          <li>Mixer: use Shift and a scene pad to save an arrangement. Switch to the other drum pattern and save a second scene.</li>
-          <li>Projects &amp; export: choose Saved scenes in pad order and export a stereo WAV.</li>
-        </ol>
-      </details>
-    </details>
-    <details class="sound-tools">
-      <summary>Mixer &amp; effects</summary>
-      <div class="patch-fields" id="mix-fields"></div>
-    </details>
-    <details class="sound-tools">
-      <summary>Patch editor</summary>
-      <p id="patch-track"></p>
-      <div class="patch-fields"></div>
-    </details>
-    <details class="sound-tools">
-      <summary>Audio players</summary>
-      <p>Loaded clips stay with your project and are included in backups and live recordings.</p>
-      <div class="audio-players"></div>
-    </details>
-    <details class="sound-tools" id="project-tools">
-      <summary>Projects &amp; export</summary>
-      <p>Groove saves your current tracks and mix on this device. Use a project slot to keep a separate version or download a backup to move it.</p>
-      <div class="patch-fields">
-        <label>Project slot <select id="project-slot"></select></label>
-        <button type="button" id="load-slot">Load slot</button>
-        <button type="button" id="save-slot">Save slot</button>
-        <button type="button" id="backup">Download backup</button>
-        <label>Restore backup <input type="file" id="restore" accept=".json,application/json"></label>
-        <label>Arrangement <select id="export-arrangement"><option value="current">Current patterns</option><option value="scenes">Saved scenes in pad order</option><option value="chain">Selected scene chain</option></select></label>
-        <label>Bars per arrangement <input type="number" id="export-bars" min="1" max="16" value="4"></label>
-        <label>WAV bit depth <select id="export-bits"><option>16</option><option>24</option></select></label>
-        <button type="button" id="render-wav">Export stereo WAV</button>
-        <button type="button" id="capture-performance" aria-describedby="capture-help">Record live performance</button>
-      </div>
-      <p id="project-status" role="status"></p>
-      <p id="capture-help">Capture up to two minutes of the stereo mix, including file players and changes made while playing.</p>
-      <p id="capture-status" role="status"></p>
-      <p id="offline-status"></p>
-      <button type="button" id="apply-update" hidden>Save and reload to update</button>
-    </details>
-    <details class="sound-tools" id="pack-tools">
-      <summary>Sound packs</summary>
-      <div class="patch-fields">
-        <label>Pack <select id="sound-pack"></select></label>
-        <label>Demo <select id="factory-demo"></select></label>
-        <button type="button" id="load-demo">Load demo</button>
-        <button type="button" id="export-loop">Download loop WAV</button>
-        <button type="button" id="sound-manifest">Download sound manifest</button>
-      </div>
-      <p id="pack-status" role="status">Original factory sounds, demos and loops are available offline under <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>. Changing packs changes the drum kit and project slot bank.</p>
-      <h2>Project drum samples</h2>
-      <p>Import up to four one-shots, each up to four seconds. Find them on the last page of Preset or Sample Flip. Replacing a slot changes every hit that uses it in this project.</p>
-      <div class="patch-fields">
-        <label>Sample slot <select id="sample-slot"></select></label>
-        <label>Import drum sample <input id="sample-file" type="file" accept="audio/*,.wav,.mp3,.aiff,.flac,.m4a,.ogg"></label>
-      </div>
-      <p id="sample-status" role="status"></p>
-    </details>
-  </main>
-</body>
+      <dialog
+        id="confirm-change"
+        class="tool-panel"
+        aria-labelledby="confirm-heading"
+        aria-describedby="confirm-message"
+      >
+        <h2 id="confirm-heading"></h2>
+        <p id="confirm-message"></p>
+        <form method="dialog" class="session-actions">
+          <button value="cancel" autofocus>Cancel</button>
+          <button value="apply" class="tool-primary"></button>
+        </form>
+      </dialog>
+    </main>
+  </body>
 </html>

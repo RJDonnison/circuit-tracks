@@ -1,7 +1,6 @@
 import { delayBeats, roomNames } from "./mix.js";
 import { rates } from "./sequencer.js";
 import { customSampleCount, validSample } from "./samples.js";
-import { maxClipBytes, playerCount } from "./players.js";
 import {
   filters,
   modulation,
@@ -13,6 +12,8 @@ import {
   waves,
 } from "./sounds.js";
 
+const playerCount = 2;
+const maxClipBytes = 40 * 1024 * 1024;
 const between = (x, min, max) => Number.isFinite(x) && x >= min && x <= max;
 const integer = (x, min, max) => Number.isInteger(x) && between(x, min, max);
 const unit = (x) => between(x, 0, 1);
@@ -186,8 +187,8 @@ const maxClipEncoding = Math.ceil(maxClipBytes / 3) * 4;
 
 export async function backupBlob(project) {
   const players = await Promise.all(
-    project.players.map(async (player) => {
-      if (!player.clip) return player;
+    project.players?.map(async (player) => {
+      if (!player.clip) return { ...player, clip: null };
       const { file, name } = player.clip;
       const dataUrl = await new Promise((resolve, reject) => {
         const reader = new FileReader();
@@ -199,11 +200,19 @@ export async function backupBlob(project) {
         ...player,
         clip: { name, data: dataUrl.slice(dataUrl.indexOf(",") + 1) },
       };
-    }),
+    }) ?? [],
   );
-  return new Blob([JSON.stringify({ ...project, players })], {
-    type: "application/json",
-  });
+  return new Blob(
+    [
+      JSON.stringify({
+        ...project,
+        players: project.players ? players : undefined,
+      }),
+    ],
+    {
+      type: "application/json",
+    },
+  );
 }
 
 export async function readBackup(file) {

@@ -1,23 +1,61 @@
 import { download, wav } from "./projects.js";
 
-export function mountCapture(enableAudio) {
+export function mountCapture(playingAudio) {
   const button = document.querySelector("#capture-performance");
+  const label = button.querySelector("span");
   const status = document.querySelector("#capture-status");
-  let recorder;
-  let module;
+  const timer = document.querySelector("#capture-timer");
+  const retry = document.querySelector("#capture-download");
+  let state = "idle";
+  let recorder, module, preparation, lastTake;
+  let bits;
 
-  button.addEventListener("click", async () => {
-    button.disabled = true;
-    if (recorder) {
-      status.textContent = "Finishing recording…";
-      recorder.port.postMessage("stop");
-      return;
+  function show(next, message) {
+    state = next;
+    button.dataset.state = state;
+    button.setAttribute(
+      "aria-disabled",
+      state === "preparing" || state === "finishing",
+    );
+    label.textContent = {
+      idle: "Record WAV",
+      armed: "Cancel recording",
+      preparing: "Preparing…",
+      recording: "Stop & download",
+      finishing: "Finishing…",
+    }[state];
+    timer.hidden = state !== "recording" && state !== "finishing";
+    retry.hidden = state !== "idle" || !lastTake;
+    status.textContent = message;
+  }
+
+  function downloadTake(message) {
+    try {
+      download("groove-performance.wav", lastTake);
+      show("idle", message);
+    } catch {
+      show(
+        "idle",
+        "Could not start the download. Use Download again to retry.",
+      );
+    }
+  }
+
+  async function start(audio) {
+    show("preparing", "Preparing WAV recording…");
+    const request = (preparation = {});
+    const { context, output } = audio;
+    const depth = bits;
+    let node;
+    let connected = false;
+    function close() {
+      if (connected) output.disconnect(node);
+      node?.disconnect();
+      node?.port.close();
+      recorder = null;
     }
 
-    const bits = Number(document.querySelector("#export-bits").value);
     try {
-      const audio = await enableAudio();
-      const { context, output } = audio;
       module ??= context.audioWorklet
         .addModule("./capture-worklet.js")
         .catch((error) => {
@@ -25,35 +63,36 @@ export function mountCapture(enableAudio) {
           throw error;
         });
       await module;
-      const node = new AudioWorkletNode(context, "groove-performance-capture", {
+      if (request !== preparation) return;
+      node = new AudioWorkletNode(context, "groove-performance-capture", {
         channelCount: 2,
         channelCountMode: "explicit",
       });
       const chunks = [];
       let frames = 0;
-
-      function close() {
-        output.disconnect(node);
-        node.disconnect();
-        node.port.close();
-        recorder = null;
-        button.textContent = "Record live performance";
-        button.disabled = false;
-      }
-
+      timer.textContent = "0:00";
       node.onprocessorerror = () => {
         close();
-        status.textContent = "The recording stopped unexpectedly. Try again.";
+        show("idle", "Recording stopped unexpectedly. Try again.");
       };
       node.port.onmessage = ({ data }) => {
         if (!data.done) {
           chunks.push(data);
           frames += data.length;
+          const seconds = Math.floor(frames / context.sampleRate);
+          const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+          if (timer.textContent !== time) timer.textContent = time;
           return;
         }
         close();
         try {
-          if (!frames) throw new Error("No audio was captured.");
+          if (!frames) {
+            show(
+              "idle",
+              "No audio was captured. Press Record WAV to try again.",
+            );
+            return;
+          }
           const buffer = context.createBuffer(2, frames, context.sampleRate);
           let offset = 0;
           for (const { left, right, length } of chunks) {
@@ -61,24 +100,64 @@ export function mountCapture(enableAudio) {
             buffer.copyToChannel(right.subarray(0, length), 1, offset);
             offset += length;
           }
-          download("groove-performance.wav", wav(buffer, bits));
-          status.textContent = data.limit
-            ? "Two-minute limit reached. Performance WAV downloaded."
-            : "Performance WAV downloaded.";
+          lastTake = wav(buffer, depth);
+          downloadTake(
+            data.limit
+              ? "Two-minute limit reached. WAV download started."
+              : "WAV download started.",
+          );
         } catch {
-          status.textContent =
-            "Could not export the performance. Try a shorter recording.";
+          show(
+            "idle",
+            "Could not export the performance. Try a shorter recording.",
+          );
         }
       };
       output.connect(node);
+      connected = true;
       node.connect(context.destination);
       recorder = node;
-      button.textContent = "Stop and download WAV";
-      status.textContent = "Recording the stereo mix…";
-      button.disabled = false;
+      show("recording", "Recording stereo WAV.");
     } catch {
-      status.textContent = "Live recording could not start in this browser.";
-      button.disabled = false;
+      if (request !== preparation) return;
+      close();
+      show("idle", "WAV recording could not start. Try again.");
+    } finally {
+      if (request === preparation) preparation = null;
+    }
+  }
+
+  function stop() {
+    if (state === "preparing") {
+      preparation = null;
+      show("idle", "WAV recording cancelled.");
+    } else if (state === "recording") {
+      show("finishing", "Finishing WAV recording…");
+      recorder.port.postMessage("stop");
+    }
+  }
+
+  button.addEventListener("click", () => {
+    if (state === "recording") {
+      stop();
+    } else if (state === "armed") {
+      show("idle", "WAV recording cancelled.");
+    } else if (state === "idle") {
+      bits = Number(document.querySelector("#export-bits").value);
+      const audio = playingAudio();
+      if (audio) void start(audio);
+      else show("armed", "WAV armed. Press Play to start.");
     }
   });
+  retry.addEventListener("click", () => downloadTake("WAV download started."));
+
+  return {
+    get busy() {
+      return state !== "idle";
+    },
+    startIfArmed(audio) {
+      if (state === "armed") return start(audio);
+    },
+    stop,
+  };
 }
