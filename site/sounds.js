@@ -198,7 +198,7 @@ const names = [
 // oscillators, and ratios set the FM modulator against the played note.
 const kinds = [
   {
-    // Bass
+    label: "Bass",
     waves: "sine triangle sawtooth square hollow reed pulse organ buzz",
     octaves: [-1, -1, 0],
     intervals: [0, 0, 0, 7],
@@ -211,7 +211,7 @@ const kinds = [
     ranges: { blend: [0.15, 0.7], cutoff: [0.25, 0.72], resonance: [0, 0.6], contour: [0, 0.85], attack: [0, 0.12], decay: [0.1, 0.65], sustain: [0.2, 0.9], release: [0.04, 0.35], drive: [0, 0.75], detune: [0, 0.3], glide: [0, 0.2], motion: [0, 0.25] },
   },
   {
-    // Keys
+    label: "Keys",
     waves: "sine triangle hollow glass chime reed organ pulse vocal square",
     octaves: [0, 0, 1],
     intervals: [0, 0, 7, 12],
@@ -223,7 +223,7 @@ const kinds = [
     ranges: { blend: [0.1, 0.6], cutoff: [0.45, 0.9], resonance: [0, 0.3], contour: [0, 0.6], attack: [0, 0.15], decay: [0.2, 0.8], sustain: [0.1, 0.7], release: [0.15, 0.65], drive: [0, 0.35], detune: [0, 0.3], motion: [0, 0.2] },
   },
   {
-    // Pad
+    label: "Pad",
     waves: "sawtooth triangle glass hollow reed chime sine vocal organ pulse square",
     octaves: [-1, 0, 0, 1],
     intervals: [0, 0, 5, 7, 12],
@@ -235,7 +235,7 @@ const kinds = [
     ranges: { blend: [0.25, 0.75], cutoff: [0.3, 0.82], resonance: [0, 0.45], attack: [0.25, 0.9], release: [0.45, 0.95], sustain: [0.55, 1], detune: [0.05, 0.75], motion: [0, 0.55], noise: [0, 0.12] },
   },
   {
-    // Pluck
+    label: "Pluck",
     waves: "square sawtooth triangle chime glass reed hollow sine pulse buzz vocal",
     octaves: [0, 0, 1],
     intervals: [0, 0, 7, 12],
@@ -246,7 +246,7 @@ const kinds = [
     ranges: { blend: [0.2, 0.7], cutoff: [0.35, 0.75], resonance: [0, 0.6], contour: [0, 0.85], decay: [0.08, 0.55], sustain: [0, 0.15], release: [0.05, 0.55], drive: [0, 0.45], detune: [0, 0.35], noise: [0, 0.14] },
   },
   {
-    // Lead
+    label: "Lead",
     waves: "sawtooth square reed triangle chime hollow glass pulse buzz vocal organ",
     octaves: [-1, 0, 0, 1],
     intervals: [0, 0, 5, 7, 12],
@@ -259,7 +259,7 @@ const kinds = [
     ranges: { blend: [0.2, 0.7], cutoff: [0.45, 0.9], resonance: [0, 0.6], attack: [0, 0.3], release: [0.1, 0.55], sustain: [0.45, 0.95], decay: [0.15, 0.6], detune: [0, 0.6], glide: [0, 0.4], drive: [0, 0.7], motion: [0, 0.4], contour: [0, 0.6] },
   },
   {
-    // Bell
+    label: "Bell",
     waves: "chime glass sine triangle hollow organ",
     octaves: [1, 1, 2],
     intervals: [0, 0, 4, 7, 12],
@@ -271,7 +271,7 @@ const kinds = [
     ranges: { blend: [0.15, 0.65], cutoff: [0.55, 0.95], decay: [0.15, 0.85], sustain: [0, 0.15], release: [0.3, 0.95], detune: [0, 0.4], motion: [0, 0.3] },
   },
   {
-    // Organ
+    label: "Organ",
     waves: "sine hollow square triangle reed glass organ pulse vocal",
     octaves: [-1, 0, 1, 1],
     intervals: [0, 0, 7, 12],
@@ -283,7 +283,7 @@ const kinds = [
     ranges: { blend: [0.2, 0.7], cutoff: [0.4, 0.92], resonance: [0, 0.25], sustain: [0.8, 1], release: [0.05, 0.4], motion: [0, 0.45], drive: [0, 0.6], detune: [0, 0.25], attack: [0, 0.2], noise: [0, 0.08] },
   },
   {
-    // Strings
+    label: "Strings",
     waves: "sawtooth reed glass triangle square chime hollow vocal buzz pulse",
     octaves: [-1, 0, 0, 1],
     intervals: [0, 0, 7, 12],
@@ -336,7 +336,7 @@ function generator(seed) {
 }
 
 export function patchName(index, pack = 0) {
-  return names[pack][index];
+  return `${names[pack][index]} ${kinds[index % kinds.length].label}`;
 }
 
 export function draftPatch(index, pack, draft) {
@@ -462,3 +462,19 @@ export const sampleNames = Array.from({ length: sampleCount }, (_, index) => {
     ? `${["", "Compact", "Resonant", "Airy"][bank]} ${basicSamples[index % 16]}`
     : basicSamples[index];
 });
+
+// A word for each pack and each of its four sets of sixteen drum samples.
+const drumWords = [
+  "Granite Pebble Marble Chalk",
+  "Iron Tin Steel Zinc",
+  "Cotton Dandelion Willow Cloudy",
+  "Laser Micro Plasma Static",
+  "Timber Twig Drum Smoke",
+  "Ocean Minnow Cavern Bubble",
+  "Vinyl Pocket Spring Hiss",
+].map((text) => text.split(" "));
+
+export function drumName(index, pack = 0) {
+  const word = drumWords[pack][Math.floor(index / basicSamples.length)];
+  return `${word} ${basicSamples[index % basicSamples.length].toLowerCase()}`;
+}

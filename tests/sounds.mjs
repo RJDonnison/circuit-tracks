@@ -4,6 +4,7 @@ import {
   factoryMacros,
   hasFactoryPatch,
   makePatch,
+  drumName,
   packNames,
   patchCount,
   patchName,
@@ -166,7 +167,7 @@ const presetSounds = new Set();
 for (const bank of packNames.keys()) {
   for (let index = 0; index < patchCount; index++) {
     const { name, macros, ...sound } = makePatch(index, bank);
-    assert(/^[A-Z][a-z]+$/.test(name), name);
+    assert(/^[A-Z][a-z]+ (Bass|Keys|Pad|Pluck|Lead|Bell|Organ|Strings)$/.test(name), name);
     presetNames.add(name.toLowerCase());
     presetSounds.add(JSON.stringify(sound));
   }
@@ -195,3 +196,10 @@ for (const pack of packNames.keys()) {
     assert(validProject(saved), `${pack}/${index}`);
   }
 }
+
+// No two patches, synth or drum, share a name.
+const allNames = packNames.flatMap((_, pack) => [
+  ...Array.from({ length: patchCount }, (_, index) => patchName(index, pack)),
+  ...sampleNames.map((_, index) => drumName(index, pack)),
+]);
+assert.equal(new Set(allNames).size, allNames.length);
