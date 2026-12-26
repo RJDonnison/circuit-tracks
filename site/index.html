@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+  <link rel="manifest" href="./manifest.webmanifest">
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#151613">
@@ -55,6 +56,22 @@
     <details class="sound-tools">
       <summary>Audio players</summary>
       <div class="audio-players"></div>
+    </details>
+    <details class="sound-tools" id="project-tools">
+      <summary>Projects &amp; export</summary>
+      <div class="patch-fields">
+        <label>Project slot <select id="project-slot"></select></label>
+        <button type="button" id="load-slot">Load slot</button>
+        <button type="button" id="save-slot">Save slot</button>
+        <button type="button" id="backup">Download backup</button>
+        <label>Restore backup <input type="file" id="restore" accept=".json,application/json"></label>
+        <label>Arrangement <select id="export-arrangement"><option value="current">Current patterns</option><option value="scenes">Saved scenes in pad order</option></select></label>
+        <label>Bars per arrangement <input type="number" id="export-bars" min="1" max="16" value="4"></label>
+        <label>WAV bit depth <select id="export-bits"><option>16</option><option>24</option></select></label>
+        <button type="button" id="render-wav">Export stereo WAV</button>
+      </div>
+      <p id="project-status" role="status"></p>
+      <p id="offline-status"></p>
     </details>
   </main>
 </body>

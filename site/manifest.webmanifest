@@ -1,0 +1,11 @@
+{
+  "name": "Groove",
+  "short_name": "Groove",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1a1b16",
+  "theme_color": "#1a1b16",
+  "icons": [{ "src": "./groove.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any" }]
+}

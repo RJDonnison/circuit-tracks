@@ -145,8 +145,7 @@ export class Transport {
     }
   }
 
-  schedule() {
-    const now = this.audio.context.currentTime;
+  schedule(now = this.audio.context.currentTime) {
     for (const lane of this.lanes) {
       if (lane.nextTime < now) lane.nextTime = now + 0.012;
     }

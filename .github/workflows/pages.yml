@@ -25,6 +25,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: actions/configure-pages@v5
+      - name: Version the offline cache
+        run: sed -i "s/__BUILD_ID__/$GITHUB_SHA/" site/sw.js
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site

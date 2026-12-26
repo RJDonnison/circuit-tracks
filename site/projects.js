@@ -1,0 +1,187 @@
+import { delayBeats, roomNames } from "./mix.js";
+import { rates } from "./sequencer.js";
+import {
+  filters,
+  modulation,
+  synthMacros,
+  voiceModes,
+  waves,
+} from "./sounds.js";
+
+const between = (x, min, max) => Number.isFinite(x) && x >= min && x <= max;
+const integer = (x, min, max) => Number.isInteger(x) && between(x, min, max);
+const unit = (x) => between(x, 0, 1);
+const bool = (x) => typeof x === "boolean";
+const record = (x) => x && typeof x === "object" && !Array.isArray(x);
+const list = (x, length, valid) =>
+  Array.isArray(x) && x.length === length && x.every(valid);
+const chain = (x) =>
+  Array.isArray(x) &&
+  between(x.length, 1, 8) &&
+  x.every((slot) => integer(slot, 0, 7));
+const validPatch = (patch) =>
+  record(patch) &&
+  typeof patch.name === "string" &&
+  patch.name.length < 200 &&
+  waves.includes(patch.waveA) &&
+  waves.includes(patch.waveB) &&
+  filters.includes(patch.filter) &&
+  voiceModes.includes(patch.mode) &&
+  modulation.includes(patch.target) &&
+  integer(patch.octave, -2, 2) &&
+  unit(patch.lfoRate) &&
+  record(patch.values) &&
+  synthMacros.every(([key]) => unit(patch.values[key])) &&
+  list(
+    patch.macros,
+    8,
+    (key) =>
+      Object.hasOwn(patch.values, key) &&
+      synthMacros.some(([name]) => name === key),
+  ) &&
+  new Set(patch.macros).size === 8;
+const validStep = (step) =>
+  record(step) &&
+  Array.isArray(step.notes) &&
+  step.notes.length <= 6 &&
+  step.notes.every((note) => integer(note, 0, 191)) &&
+  unit(step.velocity) &&
+  between(step.gate, 0, 2) &&
+  integer(step.micro, 0, 5) &&
+  unit(step.probability) &&
+  bool(step.tie) &&
+  integer(step.retrigger, 1, 8) &&
+  (step.sample === null || integer(step.sample, 0, 63)) &&
+  record(step.macros) &&
+  Object.entries(step.macros).every(
+    ([key, value]) => /^[0-7]$/.test(key) && unit(value),
+  );
+const validPattern = (pattern) =>
+  record(pattern) &&
+  integer(pattern.start, 0, 31) &&
+  integer(pattern.end, pattern.start, 31) &&
+  integer(pattern.rate, 0, rates.length - 1) &&
+  integer(pattern.direction, 0, 3) &&
+  list(pattern.steps, 32, validStep);
+const validPart = (part, track) =>
+  record(part) &&
+  chain(part.chain) &&
+  part.queued === null &&
+  list(part.patterns, 8, validPattern) &&
+  list(part.settings, 8, unit) &&
+  integer(part.note, 0, 191) &&
+  integer(part.preset, 0, track < 4 ? 127 : 63) &&
+  (track < 4 ? validPatch(part.patch) : part.patch === null);
+const validChannel = (channel) =>
+  record(channel) &&
+  bool(channel.muted) &&
+  between(channel.pan, -1, 1) &&
+  ["level", "delay", "reverb", "duck"].every((key) => unit(channel[key]));
+const validScene = (scene) =>
+  scene === null ||
+  (record(scene) && list(scene.chains, 8, chain) && list(scene.mutes, 8, bool));
+
+export function validProject(project) {
+  if (!record(project) || project.version !== 1) return false;
+  const { effects } = project;
+  return (
+    between(project.bpm, 20, 400) &&
+    unit(project.volume) &&
+    unit(project.filter) &&
+    integer(project.octave, -3, 2) &&
+    list(project.parts, 8, validPart) &&
+    list(project.channels, 10, validChannel) &&
+    list(project.scenes, 16, validScene) &&
+    record(effects) &&
+    integer(effects.delay, 0, delayBeats.length - 1) &&
+    integer(effects.reverb, 0, roomNames.length - 1) &&
+    integer(effects.source, 4, 9) &&
+    bool(effects.compressor)
+  );
+}
+
+let database;
+
+function open() {
+  database ??= new Promise((resolve, reject) => {
+    const request = indexedDB.open("groove-projects", 1);
+    request.onupgradeneeded = () =>
+      request.result.createObjectStore("projects");
+    request.onsuccess = () => {
+      const db = request.result;
+      db.onversionchange = () => {
+        db.close();
+        database = null;
+      };
+      resolve(db);
+    };
+    request.onerror = () => {
+      database = null;
+      reject(request.error);
+    };
+  });
+  return database;
+}
+
+async function access(key, value) {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction(
+      "projects",
+      value === undefined ? "readonly" : "readwrite",
+    );
+    const store = transaction.objectStore("projects");
+    const request =
+      value === undefined ? store.get(key) : store.put(value, key);
+    transaction.oncomplete = () => resolve(request.result);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+export const readProject = (key) => access(key);
+export const writeProject = (key, project) => access(key, project);
+
+export function download(name, blob) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+export function wav(buffer, bits) {
+  const size = bits / 8;
+  const frames = buffer.length;
+  const file = new ArrayBuffer(44 + frames * 2 * size);
+  const view = new DataView(file);
+  const text = (offset, value) => {
+    for (let index = 0; index < value.length; index++)
+      view.setUint8(offset + index, value.charCodeAt(index));
+  };
+  text(0, "RIFF");
+  view.setUint32(4, file.byteLength - 8, true);
+  text(8, "WAVE");
+  text(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 2, true);
+  view.setUint32(24, buffer.sampleRate, true);
+  view.setUint32(28, buffer.sampleRate * 2 * size, true);
+  view.setUint16(32, 2 * size, true);
+  view.setUint16(34, bits, true);
+  text(36, "data");
+  view.setUint32(40, frames * 2 * size, true);
+  const left = buffer.getChannelData(0);
+  const right = buffer.getChannelData(1);
+  const max = 2 ** (bits - 1);
+  let offset = 44;
+  for (let frame = 0; frame < frames; frame++) {
+    for (const sample of [left[frame], right[frame]]) {
+      const value = Math.max(-max, Math.min(max - 1, Math.round(sample * max)));
+      for (let byte = 0; byte < size; byte++)
+        view.setUint8(offset++, value >> (8 * byte));
+    }
+  }
+  return new Blob([file], { type: "audio/wav" });
+}
