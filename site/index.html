@@ -48,50 +48,72 @@
       <figcaption>
         <button type="button" id="chain-scenes" aria-pressed="false" hidden>Chain scenes</button>
         <span id="view-description" role="status">Press Play to hear the starter beat, or tap a pad to play.</span>
-        <details class="control-help">
+        <details class="tool-panel control-help">
           <summary>Keyboard &amp; dial controls</summary>
-          <p id="pad-keys">In the pad grid, use the arrow keys to move and Enter or Space to trigger a pad. P starts or stops playback. R arms or disarms recording.</p>
-          <p>In Note and Expanded Note, use A S D F G H J K and Z X C V B N M , to play the first 16 note pads. On drum tracks, use A S D F.</p>
-          <p>Drag dials up or down, or tap the top or bottom to nudge the value. With a dial focused, use the arrow keys or Home and End.</p>
-          <p>The master Filter is off at the centre. Turn it left to cut highs or right to cut lows.</p>
-          <p>Tempo opens the tempo and swing controls. With Shift lit, tap Tempo at least three times to set the BPM, or press Clear to toggle the metronome.</p>
+          <div class="tool-body">
+            <dl class="shortcut-list">
+              <dt>Move or trigger a pad</dt>
+              <dd>Arrow keys to move; <kbd>Enter</kbd> or <kbd>Space</kbd> to trigger.</dd>
+              <dt>Play or record</dt>
+              <dd>With the pad grid focused, <kbd>P</kbd> starts or stops and <kbd>R</kbd> arms or disarms recording.</dd>
+              <dt>Play notes</dt>
+              <dd>In Note or Expanded Note, use <kbd>A S D F G H J K</kbd> and <kbd>Z X C V B N M ,</kbd>. On a drum track, use <kbd>A S D F</kbd>.</dd>
+              <dt>Adjust a dial</dt>
+              <dd>Drag up or down, or tap the top or bottom to nudge. With a dial focused, use the arrow keys or <kbd>Home</kbd> and <kbd>End</kbd>. The master Filter is off at the centre; left cuts highs and right cuts lows.</dd>
+              <dt>Tempo, swing and click</dt>
+              <dd>Press Tempo for BPM and swing. With Shift lit, tap Tempo at least three times to set the BPM, or press Clear to toggle the metronome.</dd>
+            </dl>
+          </div>
         </details>
+        <p id="pad-keys" hidden>Use arrow keys to move, Enter or Space to trigger a pad, P for playback, and R to arm recording. See Keyboard &amp; dial controls for more.</p>
       </figcaption>
     </figure>
-    <details class="sound-tools" id="learn-tools">
+    <details class="tool-panel sound-tools" id="learn-tools">
       <summary>Learn Groove &amp; Circuit Tracks</summary>
-      <p>Build a beat, add a bassline, vary a pattern, arrange two scenes and export a song. Practise on the instrument above, with a Circuit Tracks equivalent for each exercise.</p>
-      <button type="button" id="start-practice">Start practice</button>
-      <a href="https://userguides.novationmusic.com/hc/en-gb/sections/25494476168082-Circuit-Tracks-User-Guide">Novation Circuit Tracks user guide</a>
-      <video controls preload="none" playsinline aria-label="From beat to song on Groove" src="./groove-walkthrough.mp4">
-        <track default kind="captions" srclang="en" label="English" src="./groove-walkthrough.vtt">
-      </video>
-      <details>
-        <summary>Walkthrough transcript</summary>
-        <ol>
-          <li>Drum 1 and Note: tap steps 1, 5, 9 and 13 to add four kicks.</li>
-          <li>Synth 1 and Note: arm Record, choose a step, then add a note on a lower pad. Repeat on several steps and disarm Record.</li>
-          <li>Patterns: use Duplicate to copy Drum 1 pattern 1 into pattern 2. Add another kick in Note view.</li>
-          <li>Mixer: use Shift and a scene pad to save an arrangement. Switch to the other drum pattern and save a second scene.</li>
-          <li>Projects &amp; export: choose Saved scenes in pad order and export a stereo WAV.</li>
-        </ol>
-      </details>
+      <div class="tool-body">
+        <div class="tool-groups">
+          <section class="tool-group">
+            <h2>Practise on Groove</h2>
+            <p>Build a beat, add a bassline, vary a pattern, arrange two scenes and export a song.</p>
+            <button type="button" id="start-practice" class="tool-primary">Start practice</button>
+            <h2>Follow on Circuit Tracks</h2>
+            <p>Each exercise includes steps for the physical groovebox.</p>
+            <a href="https://userguides.novationmusic.com/hc/en-gb/sections/25494476168082-Circuit-Tracks-User-Guide">Novation Circuit Tracks user guide</a>
+          </section>
+          <section class="tool-group">
+            <h2>Watch: From beat to song</h2>
+            <video controls preload="none" playsinline aria-label="From beat to song on Groove" src="./groove-walkthrough.mp4">
+              <track default kind="captions" srclang="en" label="English" src="./groove-walkthrough.vtt">
+            </video>
+            <details class="tool-panel">
+              <summary>Walkthrough transcript</summary>
+              <ol>
+                <li>Drum 1 and Note: tap steps 1, 5, 9 and 13 to add four kicks.</li>
+                <li>Synth 1 and Note: arm Record, choose a step, then add a note on a lower pad. Repeat on several steps and disarm Record.</li>
+                <li>Patterns: use Duplicate to copy Drum 1 pattern 1 into pattern 2. Add another kick in Note view.</li>
+                <li>Mixer: use Shift and a scene pad to save an arrangement. Switch to the other drum pattern and save a second scene.</li>
+                <li>Projects &amp; export: choose Saved scenes in pad order and export a stereo WAV.</li>
+              </ol>
+            </details>
+          </section>
+        </div>
+      </div>
     </details>
-    <details class="sound-tools">
+    <details class="tool-panel sound-tools">
       <summary>Mixer &amp; effects</summary>
       <div class="patch-fields" id="mix-fields"></div>
     </details>
-    <details class="sound-tools">
+    <details class="tool-panel sound-tools">
       <summary>Patch editor</summary>
       <p id="patch-track"></p>
       <div class="patch-fields"></div>
     </details>
-    <details class="sound-tools">
+    <details class="tool-panel sound-tools">
       <summary>Audio players</summary>
       <p>Loaded clips stay with your project and are included in backups and live recordings.</p>
       <div class="audio-players"></div>
     </details>
-    <details class="sound-tools" id="project-tools">
+    <details class="tool-panel sound-tools" id="project-tools">
       <summary>Projects &amp; export</summary>
       <p>Groove saves your current tracks and mix on this device. Use a project slot to keep a separate version or download a backup to move it.</p>
       <div class="patch-fields">
@@ -112,7 +134,7 @@
       <p id="offline-status"></p>
       <button type="button" id="apply-update" hidden>Save and reload to update</button>
     </details>
-    <details class="sound-tools" id="pack-tools">
+    <details class="tool-panel sound-tools" id="pack-tools">
       <summary>Sound packs</summary>
       <div class="patch-fields">
         <label>Pack <select id="sound-pack"></select></label>
