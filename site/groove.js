@@ -1311,10 +1311,10 @@ function shortTrack(index) {
   return `${index < 2 ? "S" : index < 4 ? "M" : "D"}${index < 4 ? (index % 2) + 1 : index - 3}`;
 }
 
-const patchFields = document.querySelector(".patch-fields");
+const patchFields = document.querySelector("#patch-fields");
 const patchTrack = document.querySelector("#patch-track");
 const patchControls = [];
-function patchField(label, options, read, write) {
+function patchField(group, label, options, read, write) {
   const field = document.createElement("label");
   field.textContent = label;
   const input = document.createElement(options ? "select" : "input");
@@ -1333,19 +1333,20 @@ function patchField(label, options, read, write) {
     render();
   });
   field.append(input);
-  patchFields.append(field);
+  patchFields.querySelector(`#patch-${group}-fields`).append(field);
   patchControls.push({ input, read });
 }
 
-for (const [property, label, values] of [
-  ["waveA", "Oscillator A", waves],
-  ["waveB", "Oscillator B", waves],
-  ["octave", "Oscillator B octave", [-2, -1, 0, 1, 2]],
-  ["filter", "Filter mode", filters],
-  ["mode", "Voice mode", voiceModes],
-  ["target", "LFO destination", modulation],
+for (const [group, property, label, values] of [
+  ["voice", "waveA", "Oscillator A", waves],
+  ["voice", "waveB", "Oscillator B", waves],
+  ["voice", "octave", "Oscillator B octave", [-2, -1, 0, 1, 2]],
+  ["voice", "mode", "Voice mode", voiceModes],
+  ["filter", "filter", "Filter mode", filters],
+  ["modulation", "target", "LFO destination", modulation],
 ]) {
   patchField(
+    group,
     label,
     values.map((value) => [value, value]),
     (part) => part.patch[property],
@@ -1355,6 +1356,7 @@ for (const [property, label, values] of [
   );
 }
 patchField(
+  "modulation",
   "LFO speed",
   null,
   (part) => part.patch.lfoRate,
@@ -1362,24 +1364,35 @@ patchField(
     part.patch.lfoRate = value;
   },
 );
-for (const [key, label] of synthMacros) {
-  patchField(
-    label,
-    null,
-    (part) => {
-      const index = part.patch.macros.indexOf(key);
-      return index < 0 ? part.patch.values[key] : part.settings[index];
-    },
-    (part, value) => {
-      part.patch.values[key] = value;
-      part.patch.macros.forEach((target, index) => {
-        if (target === key) part.settings[index] = value;
-      });
-    },
-  );
+for (const [group, keys] of [
+  ["voice", ["blend", "detune", "noise", "glide"]],
+  ["filter", ["cutoff", "resonance", "contour", "drive"]],
+  ["envelope", ["attack", "decay", "sustain", "release"]],
+  ["modulation", ["motion"]],
+]) {
+  for (const [key, label] of synthMacros.filter(([key]) =>
+    keys.includes(key),
+  )) {
+    patchField(
+      group,
+      label,
+      null,
+      (part) => {
+        const index = part.patch.macros.indexOf(key);
+        return index < 0 ? part.patch.values[key] : part.settings[index];
+      },
+      (part, value) => {
+        part.patch.values[key] = value;
+        part.patch.macros.forEach((target, index) => {
+          if (target === key) part.settings[index] = value;
+        });
+      },
+    );
+  }
 }
 for (let index = 0; index < 8; index++) {
   patchField(
+    "macro",
     `Macro ${index + 1}`,
     synthMacros,
     (part) => part.patch.macros[index],
@@ -1434,26 +1447,26 @@ const mixTrack = document.createElement("select");
 tracks
   .concat("Player 1", "Player 2")
   .forEach((name, index) => mixTrack.add(new Option(name, index)));
-function addMixField(name, input) {
+function addMixField(group, name, input) {
   const label = document.createElement("label");
   label.append(name, input);
-  mixFields.append(label);
+  mixFields.querySelector(`#mix-${group}-fields`).append(label);
 }
-addMixField("Mix channel", mixTrack);
+addMixField("channel", "Mix channel", mixTrack);
 const mixControls = [
-  ["level", "Channel level"],
-  ["pan", "Pan"],
-  ["delay", "Delay send"],
-  ["reverb", "Reverb send"],
-  ["duck", "Sidechain amount"],
-  ["muted", "Mute channel"],
-].map(([key, name]) => {
+  ["channel", "level", "Channel level"],
+  ["channel", "pan", "Pan"],
+  ["channel", "muted", "Mute channel"],
+  ["send", "delay", "Delay send"],
+  ["send", "reverb", "Reverb send"],
+  ["send", "duck", "Sidechain amount"],
+].map(([group, key, name]) => {
   const input = document.createElement("input");
   input.type = key === "muted" ? "checkbox" : "range";
   input.min = key === "pan" ? -1 : 0;
   input.max = 1;
   input.step = 0.01;
-  addMixField(name, input);
+  addMixField(group, name, input);
   input.addEventListener("input", () => {
     channels[mixTrack.value][key] =
       key === "muted" ? input.checked : input.valueAsNumber;
@@ -1464,7 +1477,7 @@ const mixControls = [
 });
 const compressor = document.createElement("input");
 compressor.type = "checkbox";
-addMixField("Master compressor", compressor);
+addMixField("master", "Master compressor", compressor);
 compressor.addEventListener("change", () => {
   effects.compressor = compressor.checked;
   audio?.mix.setEffects(effects, bpm);

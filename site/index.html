@@ -99,19 +99,57 @@
         </div>
       </div>
     </details>
-    <details class="tool-panel sound-tools">
+    <details class="tool-panel sound-tools" id="mix-tools">
       <summary>Mixer &amp; effects</summary>
-      <div class="patch-fields" id="mix-fields"></div>
+      <div class="tool-body tool-groups" id="mix-fields">
+        <fieldset class="field-group">
+          <legend>Channel</legend>
+          <div class="patch-fields" id="mix-channel-fields"></div>
+        </fieldset>
+        <fieldset class="field-group">
+          <legend>Sends &amp; sidechain</legend>
+          <div class="patch-fields" id="mix-send-fields"></div>
+        </fieldset>
+        <fieldset class="field-group">
+          <legend>Master</legend>
+          <div class="patch-fields" id="mix-master-fields"></div>
+        </fieldset>
+      </div>
     </details>
-    <details class="tool-panel sound-tools">
+    <details class="tool-panel sound-tools" id="patch-tools">
       <summary>Patch editor</summary>
-      <p id="patch-track"></p>
-      <div class="patch-fields"></div>
+      <div class="tool-body">
+        <p id="patch-track"></p>
+        <div class="tool-groups patch-groups" id="patch-fields">
+          <fieldset class="field-group">
+            <legend>Oscillators &amp; voices</legend>
+            <div class="patch-fields" id="patch-voice-fields"></div>
+          </fieldset>
+          <fieldset class="field-group">
+            <legend>Filter &amp; drive</legend>
+            <div class="patch-fields" id="patch-filter-fields"></div>
+          </fieldset>
+          <fieldset class="field-group">
+            <legend>Envelope</legend>
+            <div class="patch-fields" id="patch-envelope-fields"></div>
+          </fieldset>
+          <fieldset class="field-group">
+            <legend>Modulation</legend>
+            <div class="patch-fields" id="patch-modulation-fields"></div>
+          </fieldset>
+          <fieldset class="field-group">
+            <legend>Macro assignments</legend>
+            <div class="patch-fields" id="patch-macro-fields"></div>
+          </fieldset>
+        </div>
+      </div>
     </details>
-    <details class="tool-panel sound-tools">
+    <details class="tool-panel sound-tools" id="player-tools">
       <summary>Audio players</summary>
-      <p>Loaded clips stay with your project and are included in backups and live recordings.</p>
-      <div class="audio-players"></div>
+      <div class="tool-body">
+        <p>Loaded clips stay with your project and are included in backups and live recordings.</p>
+        <div class="audio-players tool-groups"></div>
+      </div>
     </details>
     <details class="tool-panel sound-tools" id="project-tools">
       <summary>Projects &amp; export</summary>

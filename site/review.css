@@ -134,6 +134,16 @@ h1 { font-size: clamp(1.5rem, 4vw, 2.75rem); line-height: 1.05; letter-spacing: 
 .tool-group h2 { margin: 0 0 .35rem; }
 .tool-group p + a, .tool-group p + button { margin-top: .55rem; }
 .tool-group button + h2 { margin-top: 1rem; }
+.field-group, .audio-players fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: .55rem .75rem .75rem;
+  border: 1px solid #55594d;
+  border-radius: 4px;
+}
+.field-group legend, .audio-players legend { padding-inline: .25rem; font-weight: 650; }
+.patch-groups, .tool-body > .audio-players { margin-top: .65rem; }
+.tool-groups[hidden] { display: none; }
 .tool-panel :is(button, select, input:not([type="range"], [type="checkbox"])) {
   min-width: 0;
   min-height: 44px;
@@ -168,7 +178,7 @@ h1 { font-size: clamp(1.5rem, 4vw, 2.75rem); line-height: 1.05; letter-spacing: 
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.patch-fields:not([hidden]), .audio-players {
+.patch-fields:not([hidden]) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
   gap: .8rem;
@@ -178,11 +188,13 @@ h1 { font-size: clamp(1.5rem, 4vw, 2.75rem); line-height: 1.05; letter-spacing: 
 .patch-fields select, .patch-fields button, .audio-players button { min-height: 2.5rem; font: inherit; }
 .patch-fields input:not([type="checkbox"]), .patch-fields select { min-width: 0; width: 100%; }
 .patch-fields input[type="range"], .audio-players input[type="range"] { accent-color: var(--accent); }
-.audio-players fieldset { margin: 0; min-width: 0; border: 1px solid #52574a; }
 .audio-players input[type="file"] { width: 100%; min-width: 0; }
+.audio-players fieldset > p { margin-block: .4rem; }
 .player-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin-top: .6rem; }
 .player-controls label:has([type="checkbox"]) { display: flex; align-items: center; align-self: center; }
 .player-controls label { min-width: 0; }
+.player-controls label:has([type="range"]) { flex: 1 0 100%; }
+.patch-fields label:has([type="checkbox"]) { display: flex; align-items: center; gap: .45rem; min-height: 44px; }
 .dial::after { content: ""; position: absolute; left: 46%; top: 10%; width: 8%; height: 22%; border-radius: 1px; background: #e0e4d6; transform-origin: center 181.82%; rotate: var(--angle, 0deg); }
 .encoder:not(.master) .dial::after { background: #d1a5f2; }
 .encoder span, .key { color: var(--panel-text); text-align: center; font: 600 clamp(.38rem, 1.35cqw, .8rem)/1.15 system-ui, sans-serif; }
