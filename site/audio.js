@@ -1,39 +1,79 @@
-export const drums = ["Kick", "Snare", "Closed hat", "Clap"];
-const drumVoices = [
-  (t) =>
-    Math.sin(2 * Math.PI * (49 * t + 4.4 * (1 - Math.exp(-t * 34)))) *
-    Math.exp(-t * 11),
-  (t, noise) =>
-    (noise * 0.62 +
-      Math.sin(2 * Math.PI * 174 * t) * 0.38 * Math.exp(-t * 37)) *
-    Math.exp(-t * 21),
-  (t, noise, bright) => bright * Math.exp(-t * 48),
-  (t, noise, bright) =>
-    bright *
-    (Math.exp(-t * 45) + (t > 0.018 ? Math.exp(-(t - 0.018) * 57) : 0)) *
-    0.62,
-];
+import { makePatch, patchValues, sampleNames } from "./sounds.js";
 
-export function makeKit(context) {
-  let seed = 31;
+const tau = 2 * Math.PI;
+const hz = (note) => 440 * 2 ** ((note - 69) / 12);
+const levelFloor = 0.001;
+
+function noiseGenerator(seed) {
+  return () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 2147483648 - 1;
+  };
+}
+
+export function makeKit(context, bank = 0) {
   const rate = context.sampleRate;
-  return [0.42, 0.23, 0.12, 0.28].map((length, drum) => {
+  return sampleNames.map((_, index) => {
+    const random = noiseGenerator(31 + index * 103 + bank * 2309);
+    const type = index % 4;
+    const variant = Math.floor(index / 4) + bank * 0.7;
+    const length = [0.46, 0.24, index === 6 ? 0.5 : 0.15, 0.29][type];
     const buffer = context.createBuffer(1, Math.ceil(rate * length), rate);
     const samples = buffer.getChannelData(0);
     let previous = 0;
-    for (let index = 0; index < samples.length; index++) {
-      const t = index / rate;
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      const noise = seed / 2147483648 - 1;
+    let peak = 1;
+    for (let frame = 0; frame < samples.length; frame++) {
+      const t = frame / rate;
+      const noise = random();
       const bright = (noise - previous) * 0.5;
       previous = noise;
-      samples[index] =
-        drumVoices[drum](t, noise, bright) *
-        Math.min(1, t * 1250, (length - t) * 1000);
+      let sample;
+      if (type === 0) {
+        const kick = Math.sin(
+          tau * ((49 + variant * 7) * t + 4.4 * (1 - Math.exp(-t * 34))),
+        );
+        sample =
+          (kick * 0.94 + bright * 0.13 * Math.exp(-t * 150)) *
+          Math.exp(-t * (index === 4 ? 8 : 11 + variant * 4));
+      } else if (type === 1) {
+        const body =
+          Math.sin(tau * (174 + variant * 53) * t) * Math.exp(-t * 32);
+        sample =
+          (noise * (index === 5 ? 0.24 : 0.62) + body * 0.53) *
+          Math.exp(-t * (18 + variant * 4));
+      } else {
+        const metal =
+          Math.sin(tau * (431 + variant * 137) * t) * Math.sin(tau * 733 * t);
+        if (type === 2) {
+          sample =
+            (bright * 0.84 + metal * 0.13) *
+            Math.exp(-t * (index === 6 ? 11 : 43 + variant * 3));
+        } else {
+          const secondHit = t > 0.018 ? Math.exp(-(t - 0.018) * 57) : 0;
+          sample =
+            (bright * (index < 11 ? 0.8 : 0.23) + metal * 0.54) *
+            (Math.exp(-t * (46 + variant * 5)) + secondHit * 0.57);
+        }
+      }
+      samples[frame] =
+        sample * Math.max(0, Math.min(1, t * 1600, (length - t) * 1000));
+      peak = Math.max(peak, Math.abs(samples[frame]));
+    }
+    if (peak > 1) {
+      for (let frame = 0; frame < samples.length; frame++)
+        samples[frame] /= peak;
     }
     return buffer;
   });
 }
+
+const driveCurves = Array.from({ length: 21 }, (_, index) => {
+  const amount = 1 + index / 2;
+  return Float32Array.from({ length: 257 }, (_, point) => {
+    const x = point / 128 - 1;
+    return Math.tanh(x * amount) / Math.tanh(amount);
+  });
+});
 
 export class GrooveAudio {
   constructor(context) {
@@ -43,64 +83,295 @@ export class GrooveAudio {
     this.filter.frequency.value = 20000;
     this.output.gain.value = 0.72;
     this.filter.connect(this.output).connect(context.destination);
+    this.channels = Array.from({ length: 10 }, () => {
+      const gain = context.createGain();
+      gain.connect(this.filter);
+      return gain;
+    });
     this.kit = makeKit(context);
+    this.waves = {
+      glass: context.createPeriodicWave(
+        new Float32Array(10),
+        Float32Array.of(0, 1, 0, 0.52, 0, 0.3, 0, 0.18, 0, 0.09),
+      ),
+      reed: context.createPeriodicWave(
+        new Float32Array(9),
+        Float32Array.of(0, 1, 0.35, 0.53, 0.15, 0.2, 0.07, 0.13, 0.04),
+      ),
+    };
+    const noise = noiseGenerator(194);
+    this.noise = context.createBuffer(
+      1,
+      context.sampleRate,
+      context.sampleRate,
+    );
+    this.noise
+      .getChannelData(0)
+      .fill(0)
+      .forEach((_, index, data) => {
+        data[index] = noise();
+      });
     this.scheduled = new Set();
+    this.voices = Array.from({ length: 4 }, () => new Set());
+    this.previous = Array(4).fill(null);
   }
 
   async resume() {
     if (this.context.state !== "running") await this.context.resume();
   }
 
-  trigger(track, notes, time, gate, settings, fromTransport, velocity = 1) {
+  voicePath(track, cutoff, resonance, type, drive) {
     const context = this.context;
-    for (const note of notes.slice(0, 6)) {
-      const level = context.createGain();
-      const tone = context.createBiquadFilter();
-      tone.type = "lowpass";
-      tone.frequency.value = 160 * 110 ** settings[4];
-      tone.Q.value = settings[5] * 12;
-      tone.connect(level).connect(this.filter);
-      const voice =
-        track >= 4 ? context.createBufferSource() : context.createOscillator();
-      voice.connect(tone);
-      if (track >= 4) {
-        voice.buffer = this.kit[track - 4];
-        voice.playbackRate.value = 2 ** ((settings[0] - 0.5) * 2);
-        const length = Math.max(
-          0.025,
-          (voice.buffer.duration * (0.28 + settings[2])) /
-            voice.playbackRate.value,
-        );
-        level.gain.setValueAtTime(0.51 * velocity, time);
-        level.gain.setTargetAtTime(0, time + length * 0.8, length * 0.04);
-        voice.start(time);
-        voice.stop(time + length);
-      } else {
-        voice.type = ["sine", "triangle", "sawtooth", "square"][
-          Math.min(3, Math.floor(settings[0] * 4))
-        ];
-        voice.frequency.value = 440 * 2 ** ((note - 69) / 12);
-        voice.detune.value = (settings[1] - 0.5) * 24;
-        const attack = Math.min(gate / 2, 0.004 + settings[2] * 0.06);
-        const release = 0.03 + settings[3] * 0.22;
-        level.gain.setValueAtTime(0, time);
-        level.gain.linearRampToValueAtTime(0.13 * velocity, time + attack);
-        level.gain.setTargetAtTime(0, time + gate, release / 4);
-        voice.start(time);
-        voice.stop(time + gate + release * 2);
-      }
-      if (fromTransport) this.scheduled.add(voice);
-      voice.onended = () => {
+    const filter = context.createBiquadFilter();
+    const level = context.createGain();
+    filter.type = type;
+    filter.frequency.value = Math.min(context.sampleRate * 0.48, cutoff);
+    filter.Q.value = resonance * 12;
+    const nodes = [filter, level];
+    if (drive >= 0.025) {
+      const shaper = context.createWaveShaper();
+      shaper.curve = driveCurves[Math.round(drive * 20)];
+      shaper.oversample = "2x";
+      filter.connect(shaper).connect(level);
+      nodes.push(shaper);
+    } else filter.connect(level);
+    level.connect(this.channels[track]);
+    return { filter, level, nodes };
+  }
+
+  startVoice(path, sources, start, end, fromTransport, voices) {
+    const voice = {
+      start,
+      end,
+      stop: (time) => {
+        voice.end = Math.min(voice.end, time);
+        for (const source of sources) source.stop(voice.end);
+      },
+    };
+    voices?.add(voice);
+    if (fromTransport) this.scheduled.add(voice);
+    let remaining = sources.length;
+    for (const source of sources) {
+      source.onended = () => {
+        source.disconnect();
+        if (--remaining) return;
         this.scheduled.delete(voice);
-        voice.disconnect();
-        tone.disconnect();
-        level.disconnect();
+        voices?.delete(voice);
+        for (const node of path.nodes) node.disconnect();
       };
+      if (path.offset) source.start(start, path.offset);
+      else source.start(start);
+      source.stop(end);
     }
+    return voice;
+  }
+
+  trigger(
+    track,
+    notes,
+    time,
+    gate,
+    settings,
+    fromTransport,
+    velocity = 1,
+    sound,
+  ) {
+    if (!notes.length) return;
+    if (track >= 4) {
+      this.triggerDrum(track, settings, sound, time, velocity, fromTransport);
+      return;
+    }
+    const patch = sound ?? makePatch(track);
+    const params = patchValues(patch, settings);
+    const voices = this.voices[track];
+    const poly = patch.mode === "poly";
+    const pitches = poly ? notes.slice(-6) : notes.slice(-1);
+    const overlapping = [...voices].filter(
+      (voice) => voice.end > time && voice.start <= time,
+    );
+    const releaseCount = Math.max(
+      0,
+      overlapping.length + pitches.length - (poly ? 6 : 1),
+    );
+    overlapping
+      .slice(0, releaseCount)
+      .forEach((voice) => voice.stop(time + 0.006));
+    const last = this.previous[track];
+    const legato =
+      patch.mode === "legato" && last?.start <= time && last.holdUntil > time;
+    for (const note of pitches) {
+      const glideFrom = !poly && last?.start <= time ? last.note : note;
+      this.triggerSynth(
+        track,
+        note,
+        glideFrom,
+        legato,
+        patch,
+        params,
+        time,
+        gate,
+        velocity,
+        fromTransport,
+      );
+    }
+    this.previous[track] = {
+      note: pitches.at(-1),
+      start: time,
+      holdUntil: time + gate,
+    };
+  }
+
+  triggerSynth(
+    track,
+    note,
+    glideFrom,
+    legato,
+    patch,
+    params,
+    time,
+    gate,
+    velocity,
+    fromTransport,
+  ) {
+    const context = this.context;
+    const cutoff = 140 * 130 ** params.cutoff;
+    const path = this.voicePath(
+      track,
+      cutoff,
+      params.resonance,
+      patch.filter,
+      params.drive,
+    );
+    if (params.contour > 0) {
+      const limit = context.sampleRate * 0.48;
+      path.filter.frequency.setValueAtTime(
+        Math.min(limit, cutoff * (1 + params.contour * 3)),
+        time,
+      );
+      path.filter.frequency.exponentialRampToValueAtTime(
+        Math.min(limit, cutoff),
+        time + 0.025 + params.decay * 0.35,
+      );
+    }
+    const oscillators = [patch.waveA, patch.waveB].map((wave, index) => {
+      const oscillator = context.createOscillator();
+      if (this.waves[wave]) oscillator.setPeriodicWave(this.waves[wave]);
+      else oscillator.type = wave;
+      const offset = index ? patch.octave * 12 : 0;
+      const glide = Math.min(gate, params.glide * 0.34);
+      oscillator.frequency.setValueAtTime(
+        hz((glide ? glideFrom : note) + offset),
+        time,
+      );
+      if (glide)
+        oscillator.frequency.exponentialRampToValueAtTime(
+          hz(note + offset),
+          time + glide,
+        );
+      oscillator.detune.value = index ? 40 * params.detune : 0;
+      const mix = context.createGain();
+      mix.gain.value = index ? params.blend : 1 - params.blend;
+      oscillator.connect(mix).connect(path.filter);
+      path.nodes.push(mix);
+      return oscillator;
+    });
+    const sources = [...oscillators];
+    if (params.noise > 0) {
+      const noise = context.createBufferSource();
+      noise.buffer = this.noise;
+      noise.loop = true;
+      const mix = context.createGain();
+      mix.gain.value = params.noise * 0.35;
+      noise.connect(mix).connect(path.filter);
+      path.nodes.push(mix);
+      sources.push(noise);
+    }
+    const amp = context.createGain();
+    path.level.disconnect();
+    path.level.connect(amp).connect(this.channels[track]);
+    path.nodes.push(amp);
+    if (params.motion > 0) {
+      const lfo = context.createOscillator();
+      const depth = context.createGain();
+      lfo.frequency.value = 0.18 * 54 ** patch.lfoRate;
+      depth.gain.value =
+        params.motion * { pitch: 45, filter: 1500, amp: 0.46 }[patch.target];
+      lfo.connect(depth);
+      if (patch.target === "pitch")
+        oscillators.forEach((oscillator) => depth.connect(oscillator.detune));
+      else
+        depth.connect(patch.target === "amp" ? amp.gain : path.filter.detune);
+      path.nodes.push(depth);
+      sources.push(lfo);
+    }
+    const attack = Math.min(
+      gate / 2,
+      legato ? 0.006 : 0.003 + params.attack ** 2 * 0.5,
+    );
+    const release = 0.026 + params.release ** 2 * 0.64;
+    const decay = Math.min(gate - attack, 0.018 + params.decay ** 2 * 0.58);
+    const peak = Math.max(
+      levelFloor,
+      (legato ? 0.08 + params.sustain * 0.06 : 0.145) * velocity,
+    );
+    const sustain = Math.max(levelFloor, peak * params.sustain);
+    path.level.gain.setValueAtTime(levelFloor, time);
+    path.level.gain.linearRampToValueAtTime(peak, time + attack);
+    path.level.gain.exponentialRampToValueAtTime(
+      sustain,
+      time + attack + decay,
+    );
+    path.level.gain.setValueAtTime(sustain, time + gate);
+    path.level.gain.exponentialRampToValueAtTime(
+      levelFloor,
+      time + gate + release,
+    );
+    this.startVoice(
+      path,
+      sources,
+      time,
+      time + gate + release,
+      fromTransport,
+      this.voices[track],
+    );
+  }
+
+  triggerDrum(track, settings, sample, time, velocity, fromTransport) {
+    const [pitch, start, decay, attack, cutoff, resonance, punch, drive] =
+      settings;
+    const source = this.context.createBufferSource();
+    source.buffer = this.kit[sample] ?? this.kit[track - 4];
+    const playbackRate = 2 ** ((pitch - 0.5) * 2);
+    source.playbackRate.value = playbackRate;
+    const path = this.voicePath(
+      track,
+      150 * 130 ** cutoff,
+      resonance,
+      "lowpass",
+      drive,
+    );
+    path.offset = source.buffer.duration * start * 0.8;
+    const length =
+      ((source.buffer.duration - path.offset) / playbackRate) *
+      (0.07 + decay * 0.93);
+    const attackTime = Math.min(length * 0.5, 0.0015 + attack * 0.065);
+    const peak = Math.max(levelFloor, (0.43 + punch * 0.23) * velocity);
+    source.detune.setValueAtTime(punch * 450, time);
+    source.detune.setTargetAtTime(0, time, 0.016);
+    path.level.gain.setValueAtTime(0, time);
+    path.level.gain.linearRampToValueAtTime(peak, time + attackTime);
+    path.level.gain.setValueAtTime(
+      peak,
+      time + Math.max(attackTime, length * 0.64),
+    );
+    path.level.gain.exponentialRampToValueAtTime(levelFloor, time + length);
+    source.connect(path.filter);
+    this.startVoice(path, [source], time, time + length, fromTransport);
   }
 
   silenceTransport() {
-    for (const voice of this.scheduled) voice.stop();
+    for (const voice of this.scheduled) voice.stop(this.context.currentTime);
     this.scheduled.clear();
+    this.previous.fill(null);
   }
 }

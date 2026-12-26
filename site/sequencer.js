@@ -1,3 +1,5 @@
+import { makePatch } from "./sounds.js";
+
 export const tracks = [
   "Synth 1",
   "Synth 2",
@@ -21,6 +23,7 @@ export function emptyStep() {
     probability: 1,
     tie: false,
     retrigger: 1,
+    sample: null,
     macros: {},
   };
 }
@@ -36,14 +39,21 @@ export function newPattern() {
 }
 
 export function newSession() {
-  const parts = tracks.map((_, index) => ({
-    patterns: Array.from({ length: 8 }, newPattern),
-    chain: [0],
-    queued: null,
-    settings: [index >= 4 ? 0.5 : 0.35, 0.5, 0.8, 0.33, 0.88, 0.04],
-    muted: false,
-    note: index ? 60 : 48,
-  }));
+  const parts = tracks.map((_, index) => {
+    const patch = index < 4 ? makePatch(index) : null;
+    return {
+      patterns: Array.from({ length: 8 }, newPattern),
+      chain: [0],
+      queued: null,
+      patch,
+      preset: index < 4 ? index : index - 4,
+      settings: patch
+        ? patch.macros.map((key) => patch.values[key])
+        : [0.5, 0, 0.75, 0, 0.94, 0.03, 0.18, 0],
+      muted: false,
+      note: index ? 60 : 48,
+    };
+  });
   for (const step of [0, 4, 8, 12])
     parts[4].patterns[0].steps[step].notes = [0];
   for (const step of [4, 12]) parts[5].patterns[0].steps[step].notes = [0];
@@ -56,7 +66,6 @@ export function newSession() {
     [11, 51],
   ])
     parts[0].patterns[0].steps[step].notes = [pitch];
-  parts[0].settings[2] = 0.08;
   return parts;
 }
 

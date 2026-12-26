@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { makeKit } from "../site/audio.js";
+import { makePatch, patchValues, presets, sampleNames } from "../site/sounds.js";
+import { newSession } from "../site/sequencer.js";
+
+const context = {
+  sampleRate: 8000,
+  createBuffer(_channels, length) {
+    const samples = new Float32Array(length);
+    return { getChannelData: () => samples };
+  },
+};
+const first = makeKit(context).map((sample) => sample.getChannelData(0));
+const second = makeKit(context).map((sample) => sample.getChannelData(0));
+assert.equal(first.length, sampleNames.length);
+assert.deepEqual(first, second);
+assert.notDeepEqual(first[0], first[4]);
+for (const sample of first) {
+  assert(sample.every((x) => Number.isFinite(x) && Math.abs(x) <= 1));
+  assert(sample.some((x) => Math.abs(x) > 0.05));
+}
+for (let index = 0; index < presets.length; index++) {
+  const patch = makePatch(index);
+  assert.equal(new Set(patch.macros).size, 8);
+  assert.deepEqual(patchValues(patch, []), patch.values);
+  assert.equal(patchValues(patch, [0])[patch.macros[0]], 0);
+}
+const parts = newSession();
+parts[4].patterns[0].steps[0].sample = 7;
+assert.equal(parts[4].patterns[0].steps[1].sample, null);
+assert.equal(parts[4].preset, 0);

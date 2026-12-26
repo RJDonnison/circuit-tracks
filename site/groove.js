@@ -1,4 +1,16 @@
-import { GrooveAudio, drums } from "./audio.js";
+import { GrooveAudio } from "./audio.js";
+import { mountPlayers } from "./players.js";
+import {
+  drumMacros,
+  filters,
+  makePatch,
+  modulation,
+  presets,
+  sampleNames,
+  synthMacros,
+  voiceModes,
+  waves,
+} from "./sounds.js";
 import {
   newSession,
   noteAt,
@@ -41,6 +53,8 @@ const modes = {
   Microstep:
     "Pick a step above. Set one of six offsets or a drum retrigger below.",
   Probability: "Pick a step above, then set its chance of playing.",
+  Preset: "Choose a sound for this track. Patch editor is below the panel.",
+  "Sample Flip": "Pick a step above and assign a different sample below.",
 };
 const stepModes = new Set([
   "Note",
@@ -49,6 +63,7 @@ const stepModes = new Set([
   "Microstep",
   "Probability",
   "Pattern settings",
+  "Sample Flip",
 ]);
 const rates = ["¼", "¼T", "⅛", "⅛T", "1/16", "1/16T", "1/32", "1/64"];
 const scales = {
@@ -115,6 +130,7 @@ async function enableAudio() {
             settings,
             true,
             step.velocity,
+            part.patch ?? step.sample ?? part.preset,
           );
         }
       },
@@ -122,6 +138,7 @@ async function enableAudio() {
     applyMaster();
   }
   await audio.resume();
+  return audio;
 }
 
 function applyMaster() {
@@ -183,10 +200,11 @@ function pattern() {
   return parts[track].patterns[slots[track]];
 }
 
-async function audition(index, note) {
+async function audition(index, note, previewSound) {
   const part = parts[index];
   part.note = note;
   const position =
+    previewSound === undefined &&
     recording &&
     (transport?.timer
       ? transport.recordingPosition(index, quantized)
@@ -208,6 +226,8 @@ async function audition(index, note) {
       0.2,
       part.settings,
       false,
+      1,
+      previewSound ?? part.patch ?? part.preset,
     );
   } catch {
     report("Audio could not start. Tap a playable pad to retry.");
@@ -223,7 +243,11 @@ function chooseMode(next) {
 
 function changeTrack(index) {
   track = index;
-  if (mode === "Expanded" && index >= 4) chooseMode("Note");
+  if (
+    (mode === "Expanded" && index >= 4) ||
+    (mode === "Sample Flip" && index < 4)
+  )
+    chooseMode("Note");
   cursor = transport?.cursor(track) ?? null;
   if (!viewLock) {
     selectedStep = 0;
@@ -263,7 +287,26 @@ function selectPattern(index) {
 }
 
 function pressPad(index) {
-  if (mode === "Mixer" && index < 8) {
+  const part = parts[track];
+  if (mode === "Preset") {
+    part.preset = index;
+    if (track < 4) {
+      part.patch = makePatch(index);
+      part.settings = part.patch.macros.map((key) => part.patch.values[key]);
+    }
+    report(track < 4 ? part.patch.name : sampleNames[index]);
+    render();
+    void audition(track, part.note, part.patch ?? index);
+  } else if (mode === "Sample Flip" && index >= 16) {
+    const sample = index - 16;
+    const step = pattern().steps[selectedStep];
+    step.sample = step.sample === sample ? null : sample;
+    render();
+    report(
+      `Step ${selectedStep + 1} · ${sampleNames[step.sample ?? part.preset]}`,
+    );
+    void audition(track, 0, step.sample ?? part.preset);
+  } else if (mode === "Mixer" && index < 8) {
     parts[index].muted = !parts[index].muted;
     render();
   } else if (mode === "Scales" && index < Object.keys(scales).length) {
@@ -348,14 +391,7 @@ function control(container, name, label, action, secondary = "") {
 
 for (const [index, label] of [
   "Volume",
-  "1 Osc",
-  "2 Osc Mod",
-  "3 Amp Env",
-  "4 Release",
-  "5 Cutoff",
-  "6 Res",
-  "7 Mod",
-  "8 FX",
+  ...synthMacros.slice(0, 8).map(([, label], index) => `${index + 1} ${label}`),
   "Filter",
 ].entries()) {
   const encoder = document.createElement("label");
@@ -367,7 +403,6 @@ for (const [index, label] of [
   input.min = "0";
   input.max = "1";
   input.step = "0.01";
-  input.disabled = index === 7 || index === 8;
   let drag = null;
   function adjust(next) {
     const previous = input.value;
@@ -430,7 +465,7 @@ for (const [index, label] of [
     applyMaster();
   });
   document.querySelector(".encoders").append(encoder);
-  encoders.push({ dial, input });
+  encoders.push({ dial, input, caption });
 }
 
 const utility = ".utility";
@@ -500,7 +535,13 @@ control(utility, "Shift", "Shift", () => {
   );
 });
 
-control(".left-rail", "Preset", "Preset");
+control(
+  ".left-rail",
+  "Preset",
+  "Preset",
+  () => chooseMode(shifted && track >= 4 ? "Sample Flip" : "Preset"),
+  "Sample Flip",
+);
 control(
   ".left-rail",
   "Note",
@@ -691,6 +732,7 @@ function render() {
   const step = current.steps[selectedStep];
   const playing = Boolean(transport?.timer);
   setActive("Note", mode === "Note" || mode === "Expanded");
+  setActive("Preset", mode === "Preset" || mode === "Sample Flip");
   setActive("Mixer", mode === "Mixer");
   setActive("Scales", mode === "Scales");
   setActive("Velocity", mode === "Velocity" || fixed);
@@ -730,7 +772,7 @@ function render() {
           : mode;
   document.querySelector("#readout-view").textContent =
     `${tracks[track]} / ${context} · P${slots[track] + 1}`;
-  encoders.forEach(({ dial, input }, index) => {
+  encoders.forEach(({ dial, input, caption }, index) => {
     const value =
       index === 0
         ? volume
@@ -741,10 +783,31 @@ function render() {
             0);
     input.value = value;
     dial.style.setProperty("--angle", `${value * 270 - 135}deg`);
+    if (index > 0 && index < 9) {
+      const label = part.patch
+        ? synthMacros.find(([key]) => key === part.patch.macros[index - 1])[1]
+        : drumMacros[index - 1];
+      caption.textContent = `${index} ${label}`;
+    }
   });
   for (let index = 0; index < 32; index++) {
     const pad = pads[index];
-    if (mode === "Patterns") {
+    if (mode === "Preset" || (mode === "Sample Flip" && index >= 16)) {
+      const flip = mode === "Sample Flip";
+      const choice = flip ? index - 16 : index;
+      const name = part.patch ? presets[choice]?.name : sampleNames[choice];
+      const selected = choice === (flip ? step.sample : part.preset);
+      paintPad(
+        index,
+        name ?? "",
+        name ?? "Unused pad",
+        name ? `scene${selected ? " selected" : ""}` : "dim",
+        {
+          disabled: !name,
+          pressed: name ? selected : undefined,
+        },
+      );
+    } else if (mode === "Patterns") {
       const lane = index % 8;
       const slot = patternPage * 4 + Math.floor(index / 8);
       const row = parts[lane];
@@ -787,10 +850,12 @@ function render() {
         (selectedStep === stepIndex &&
           (mode !== "Note" || shifted || recording));
       const outside = stepIndex < current.start || stepIndex > current.end;
+      const sample =
+        mode === "Sample Flip" ? current.steps[stepIndex].sample : null;
       paintPad(
         index,
         stepIndex + 1,
-        `Step ${stepIndex + 1}`,
+        `Step ${stepIndex + 1}${sample == null ? "" : ` · ${sampleNames[sample]}`}`,
         `step${outside ? " outside" : ""}${hit ? " hit" : ""}${selected ? " edit-step" : ""}${playhead}`,
         { pressed: mode === "Note" && !recording && !shifted ? hit : selected },
       );
@@ -811,11 +876,12 @@ function render() {
       );
     } else if (mode === "Note" && index < 20) {
       const drum = index - 16;
+      const name = sampleNames[parts[drum + 4].preset];
       pad.style.setProperty("--track", colors[drum + 4]);
       paintPad(
         index,
-        drums[drum],
-        `Play ${drums[drum]}`,
+        name,
+        `Play ${name}`,
         `track ${track === drum + 4 ? "selected" : ""}`,
         { direct: true },
       );
@@ -824,12 +890,14 @@ function render() {
     }
   }
   if (pads[focusedPad].disabled) {
-    focusedPad = pads.findIndex((pad) => !pad.disabled);
-    if (gridHadFocus) pads[focusedPad]?.focus();
+    const next = pads.findIndex((pad) => !pad.disabled);
+    if (next >= 0 && gridHadFocus) pads[next].focus();
+    focusedPad = Math.max(next, 0);
   }
   pads.forEach((pad, index) => {
     pad.tabIndex = index === focusedPad ? 0 : -1;
   });
+  renderPatchEditor();
 }
 
 function paintStepValue(index, step, current) {
@@ -869,6 +937,120 @@ function paintStepValue(index, step, current) {
 function shortTrack(index) {
   return `${index < 2 ? "S" : index < 4 ? "M" : "D"}${index < 4 ? (index % 2) + 1 : index - 3}`;
 }
+
+const patchFields = document.querySelector(".patch-fields");
+const patchTrack = document.querySelector("#patch-track");
+const patchControls = [];
+function patchField(label, options, read, write) {
+  const field = document.createElement("label");
+  field.textContent = label;
+  const input = document.createElement(options ? "select" : "input");
+  if (options) {
+    for (const [value, text] of options) input.add(new Option(text, value));
+  } else {
+    input.type = "range";
+    input.min = 0;
+    input.max = 1;
+    input.step = 0.01;
+  }
+  input.addEventListener("input", () => {
+    const part = parts[track];
+    if (!part.patch) return;
+    write(part, options ? input.value : input.valueAsNumber);
+    render();
+  });
+  field.append(input);
+  patchFields.append(field);
+  patchControls.push({ input, read });
+}
+
+for (const [property, label, values] of [
+  ["waveA", "Oscillator A", waves],
+  ["waveB", "Oscillator B", waves],
+  ["octave", "Oscillator B octave", [-2, -1, 0, 1, 2]],
+  ["filter", "Filter mode", filters],
+  ["mode", "Voice mode", voiceModes],
+  ["target", "LFO destination", modulation],
+]) {
+  patchField(
+    label,
+    values.map((value) => [value, value]),
+    (part) => part.patch[property],
+    (part, value) => {
+      part.patch[property] = property === "octave" ? Number(value) : value;
+    },
+  );
+}
+patchField(
+  "LFO speed",
+  null,
+  (part) => part.patch.lfoRate,
+  (part, value) => {
+    part.patch.lfoRate = value;
+  },
+);
+for (const [key, label] of synthMacros) {
+  patchField(
+    label,
+    null,
+    (part) => {
+      const index = part.patch.macros.indexOf(key);
+      return index < 0 ? part.patch.values[key] : part.settings[index];
+    },
+    (part, value) => {
+      part.patch.values[key] = value;
+      part.patch.macros.forEach((target, index) => {
+        if (target === key) part.settings[index] = value;
+      });
+    },
+  );
+}
+for (let index = 0; index < 8; index++) {
+  patchField(
+    `Macro ${index + 1}`,
+    synthMacros,
+    (part) => part.patch.macros[index],
+    (part, value) => {
+      const previous = part.patch.macros[index];
+      const other = part.patch.macros.indexOf(value);
+      if (other === index) return;
+      part.patch.values[previous] = part.settings[index];
+      if (other >= 0) {
+        part.patch.macros[other] = previous;
+        [part.settings[index], part.settings[other]] = [
+          part.settings[other],
+          part.settings[index],
+        ];
+      } else part.settings[index] = part.patch.values[value];
+      part.patch.macros[index] = value;
+      for (const pattern of part.patterns) {
+        for (const step of pattern.steps) {
+          const old = step.macros[index];
+          if (other >= 0 && step.macros[other] != null)
+            step.macros[index] = step.macros[other];
+          else delete step.macros[index];
+          if (other >= 0) {
+            if (old != null) step.macros[other] = old;
+            else delete step.macros[other];
+          }
+        }
+      }
+    },
+  );
+}
+
+function renderPatchEditor() {
+  const part = parts[track];
+  patchTrack.textContent = part.patch
+    ? `${tracks[track]} · ${part.patch.name}`
+    : "Select a Synth or MIDI track to edit its internal synth.";
+  patchFields.hidden = !part.patch;
+  if (part.patch) {
+    for (const { input, read } of patchControls) input.value = read(part);
+  }
+}
+
+mountPlayers(document.querySelector(".audio-players"), enableAudio);
 
 const tempo = document.querySelector("#tempo");
 tempoButton.setAttribute("aria-controls", "tempo-field");
