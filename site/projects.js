@@ -52,7 +52,14 @@ const validStep = (step) =>
   step.notes.length <= 6 &&
   step.notes.every((note) => integer(note, 0, 191)) &&
   unit(step.velocity) &&
-  between(step.gate, 0, 2) &&
+  between(step.gate, 0, 16) &&
+  (step.ticks === undefined ||
+    (Array.isArray(step.ticks) &&
+      between(step.ticks.length, 1, 6) &&
+      step.ticks.every((tick) => integer(tick, 0, 5)))) &&
+  (step.offsets === undefined ||
+    (record(step.offsets) &&
+      Object.values(step.offsets).every((tick) => integer(tick, 0, 5)))) &&
   integer(step.micro, 0, 5) &&
   unit(step.probability) &&
   bool(step.tie) &&
@@ -114,6 +121,7 @@ export function validProject(project) {
       list(project.samples, customSampleCount, validSample)) &&
     (project.players === undefined ||
       list(project.players, playerCount, validPlayer)) &&
+    (project.tripletRates === undefined || project.tripletRates === true) &&
     between(project.bpm, 20, 400) &&
     (project.swing === undefined || integer(project.swing, 20, 80)) &&
     unit(project.volume) &&
@@ -175,6 +183,16 @@ async function access(key, value) {
     const store = transaction.objectStore("projects");
     const request =
       value === undefined ? store.get(key) : store.put(value, key);
+    transaction.oncomplete = () => resolve(request.result);
+    transaction.onabort = () => reject(transaction.error);
+  });
+}
+
+export async function projectKeys() {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction("projects", "readonly");
+    const request = transaction.objectStore("projects").getAllKeys();
     transaction.oncomplete = () => resolve(request.result);
     transaction.onabort = () => reject(transaction.error);
   });

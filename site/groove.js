@@ -7,6 +7,7 @@ import {
   backupBlob,
   download,
   readBackup,
+  projectKeys,
   readProject,
   validProject,
   wav,
@@ -27,8 +28,14 @@ import {
 } from "./sounds.js";
 import {
   newSession,
-  noteAt,
   noteName,
+  padNote,
+  pressGate,
+  mutate,
+  upgradeRates,
+  drumTicks,
+  noteTick,
+  rates,
   patternOrder,
   playbackStep,
   stepDuration,
@@ -61,19 +68,10 @@ let activeTool = null;
 let toolOpener = null;
 
 function syncToolButtons() {
-  controls
-    .get("Projects")
-    .setAttribute(
-      "aria-controls",
-      activeTool === "pack-tools" && toolOpener === controls.get("Projects")
-        ? "pack-tools"
-        : "project-tools",
-    );
   for (const button of [
     soundsTool,
     helpTool,
     ...toolButtons,
-    controls.get("Projects"),
     controls.get("Save"),
   ]) {
     button.setAttribute(
@@ -134,26 +132,29 @@ const colors = [
   "#edbd7c",
 ];
 const modes = {
-  Note: "Steps above, playable notes or drums below.",
+  Note: "Steps above, notes or samples below. Hold or right-click a step to edit it.",
   Mixer:
-    "Top row mutes. Lower rows launch scenes. Shift + scene saves; Clear + scene deletes.",
-  FX: "Choose one of 16 delays or 8 reverbs. Set sends in Mix controls.",
+    "Top row mutes, knobs set level or pan (▼ ▲). Lower rows are scenes. Hold one and press another to chain.",
+  FX: "Choose a delay or reverb. The knobs then set each track's send to it.",
   Sidechain:
-    "Choose a drum track to trigger ducking. Set the amount for each track in Mix controls.",
-  Scales: "Choose a root on the upper pads and a scale on the lower pads.",
-  Expanded: "All pads play notes. Press Shift and Note to return.",
+    "Top pads 5–8 pick the trigger drum. Lower rows set each track's amount. ▼ ▲ switch Synth and MIDI.",
+  Scales: "Choose a root on the upper keys and a scale on the lower pads.",
+  Expanded: "Notes or drum pads only. Press Shift and Note to return.",
   Patterns:
-    "Select a pattern. With Shift lit, select an endpoint to chain from the selected pattern.",
+    "Select a pattern. Hold or right-click one and press another to chain. Shift switches at once.",
   "Pattern settings":
-    "Choose a start and end step. The lower rows set direction and sync rate.",
-  Velocity: "Pick a step in the top rows, then set its velocity.",
-  Gate: "Pick a step above, then set note length or a tie below.",
+    "Press a step to set the end, Shift + step for the start. Then rate and direction.",
+  Velocity: "Pick a step above, then set its velocity.",
+  Gate: "Pick a step above, then its length. Press the last lit pad to shorten it.",
   Microstep:
-    "Pick a step above. Set one of six offsets or a drum retrigger below.",
+    "Pick a step above. Set its offsets on the third row. Pad 24 ties, pad 32 holds 16 steps.",
   Probability: "Pick a step above, then set its chance of playing.",
-  Preset: "Choose a sound. Use the page key for more sounds in this pack.",
+  Preset:
+    "Choose a sound. Columns are bass, keys, pad, pluck, lead, bell, organ and strings. ▼ ▲ show more.",
   "Sample Flip":
-    "Pick a step above and assign a sample below. Use the page key for more samples.",
+    "Pick a step above and assign a sample below. ▼ ▲ show more samples.",
+  Projects: "Press a saved slot to load it. Save stores to the white slot.",
+  Packs: "Choose a sound pack.",
 };
 const stepModes = new Set([
   "Note",
@@ -164,7 +165,7 @@ const stepModes = new Set([
   "Pattern settings",
   "Sample Flip",
 ]);
-const rateLabels = ["¼", "¼T", "⅛", "⅛T", "1/16", "1/16T", "1/32", "1/64"];
+const rateLabels = ["¼", "¼T", "⅛", "⅛T", "1/16", "1/16T", "1/32", "1/32T"];
 const scales = {
   Minor: [0, 2, 3, 5, 7, 8, 10],
   Major: [0, 2, 4, 5, 7, 9, 11],
@@ -176,14 +177,20 @@ const scales = {
   "Bebop Dorian": [0, 2, 3, 4, 5, 7, 9, 10],
   Blues: [0, 3, 5, 6, 7, 10],
   Pentatonic: [0, 3, 5, 7, 10],
-  "Major pentatonic": [0, 2, 4, 7, 9],
-  Lydian: [0, 2, 4, 6, 7, 9, 11],
-  "Whole tone": [0, 2, 4, 6, 8, 10],
-  Hirajoshi: [0, 2, 3, 7, 8],
   "Hungarian minor": [0, 2, 3, 6, 7, 8, 11],
+  "Ukrainian Dorian": [0, 2, 3, 6, 7, 9, 10],
+  Marva: [0, 1, 4, 6, 7, 9, 11],
+  Todi: [0, 1, 3, 6, 7, 8, 11],
+  "Whole tone": [0, 2, 4, 6, 8, 10],
   Chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
 };
 const scaleChoices = Object.keys(scales);
+// Still playable in projects that already use them.
+Object.assign(scales, {
+  "Major pentatonic": [0, 2, 4, 7, 9],
+  Lydian: [0, 2, 4, 6, 7, 9, 11],
+  Hirajoshi: [0, 2, 3, 7, 8],
+});
 const pitchNames = Array.from({ length: 12 }, (_, root) =>
   noteName(60 + root).slice(0, -1),
 );
@@ -212,7 +219,33 @@ let focusedPad = 0;
 let slots = Array(8).fill(0);
 let copying = false;
 let clearing = false;
-let startPoint = null;
+let held = null;
+let pending = null;
+let copySource = null;
+let samplePage = 0;
+let sidePage = 0;
+let projectPage = 0;
+let savedSlots = new Set();
+let mixPan = false;
+let fxType = "delay";
+let clickLevel = 1;
+let clearedAutomation = false;
+// Root keys laid out like a piano: black keys above white.
+const rootPads = {
+  1: 1,
+  2: 3,
+  4: 6,
+  5: 8,
+  6: 10,
+  8: 0,
+  9: 2,
+  10: 4,
+  11: 5,
+  12: 7,
+  13: 9,
+  14: 11,
+};
+const fixedVelocity = 96 / 127;
 let transportRevision = 0;
 let starting = false;
 let audio;
@@ -362,10 +395,17 @@ function triggerStep(
   const settings = part.settings.map(
     (value, macro) => step.macros[macro] ?? value,
   );
-  const start = time + (duration * step.micro) / 6;
-  const repeats = index < 4 ? 1 : step.retrigger;
-  for (let repeat = 0; repeat < repeats; repeat++) {
-    const at = start + ((time + duration - start) * repeat) / repeats;
+  const hits =
+    index < 4
+      ? [...new Set(step.notes.map((note) => noteTick(step, note)))].map(
+          (tick) => [
+            tick,
+            step.notes.filter((note) => noteTick(step, note) === tick),
+          ],
+        )
+      : drumTicks(step).map((tick) => [tick, step.notes]);
+  for (const [tick, notes] of hits.sort((a, b) => a[0] - b[0])) {
+    const at = time + (duration * tick) / 6;
     if (index === fx.source)
       engine.mix.pump(
         mixer.map((channel) => channel.duck),
@@ -374,7 +414,7 @@ function triggerStep(
       );
     engine.trigger(
       index,
-      step.notes,
+      notes,
       at,
       duration * (step.gate + tieLength),
       settings,
@@ -410,6 +450,7 @@ async function enableAudio() {
     );
     transport.swing = swing;
     transport.click = metronome;
+    audio.clickLevel = clickLevel;
     applyMaster();
     applyMix();
     audio.mix.setEffects(effects, bpm);
@@ -495,10 +536,16 @@ async function audition(index, note, previewSound) {
       : { slot: slots[index], index: selectedStep, micro: 0 });
   if (position) {
     const step = part.patterns[position.slot].steps[position.index];
+    delete step.ticks;
+    if (index < 4 && step.notes.some((other) => other !== note)) {
+      step.offsets = { ...step.offsets, [note]: position.micro };
+    } else {
+      step.micro = position.micro;
+      delete step.offsets;
+    }
     if (!step.notes.includes(note))
       step.notes = [...step.notes, note].slice(-6);
-    step.micro = position.micro;
-    if (fixed) step.velocity = 1;
+    if (fixed) step.velocity = fixedVelocity;
     render();
     recoverSoon();
   }
@@ -521,6 +568,12 @@ async function audition(index, note, previewSound) {
   }
 }
 
+function samplePageCount() {
+  return Math.ceil(
+    (sampleCount + (samples.some(Boolean) ? customSampleCount : 0)) / 16,
+  );
+}
+
 function soundPageSize() {
   if (mode === "Preset") return 32;
   return mode === "Sample Flip" ? 16 : 0;
@@ -540,11 +593,17 @@ function sampleName(index) {
 }
 
 function chooseMode(next) {
+  dropHold();
   mode = next;
-  startPoint = null;
+  copySource = null;
   soundPage = 0;
+  if (next === "Projects") void refreshSlots();
   render();
-  report(modes[mode]);
+  report(
+    mode === "Preset" && track >= 4
+      ? "Choose a sample. ▼ ▲ show more."
+      : modes[mode],
+  );
 }
 
 function cycleView(primary, secondary) {
@@ -556,11 +615,8 @@ function cycleView(primary, secondary) {
 function changeTrack(index) {
   track = index;
   soundPage = 0;
-  if (
-    (mode === "Expanded" && index >= 4) ||
-    (mode === "Sample Flip" && index < 4)
-  )
-    chooseMode("Note");
+  dropHold();
+  if (mode === "Sample Flip" && index < 4) chooseMode("Note");
   cursor = transport?.cursor(track) ?? null;
   if (!viewLock) {
     selectedStep = 0;
@@ -569,34 +625,81 @@ function changeTrack(index) {
   render();
 }
 
+async function refreshSlots() {
+  try {
+    savedSlots = new Set(await projectKeys());
+  } catch {
+    savedSlots = new Set();
+  }
+  if (mode === "Projects") render();
+}
+
+function chainPatterns(target, from, to) {
+  const part = parts[target];
+  const chain = Array.from(
+    { length: Math.abs(to - from) + 1 },
+    (_, offset) => Math.min(from, to) + offset,
+  );
+  if (transport?.timer) part.queued = chain;
+  else part.chain = chain;
+  slots[target] = chain[0];
+  report(
+    `${tracks[target]} · ${chain.map((value) => value + 1).join(" → ")}${transport?.timer ? " queued" : ""}`,
+  );
+}
+
+function sameFamily(one, other) {
+  return one < 4 === other < 4;
+}
+
 function selectPattern(index) {
   const target = index % 8;
   const slot = patternPage * 4 + Math.floor(index / 8);
   const part = parts[target];
+  if (held?.kind === "pattern" && held.track === target && held.slot !== slot) {
+    chainPatterns(target, held.slot, slot);
+    held.used = true;
+    render();
+    return;
+  }
   if (clearing) {
     part.patterns[slot] = newPattern();
     clearing = false;
     report(`${tracks[target]} pattern ${slot + 1} cleared.`);
   } else if (copying) {
-    part.patterns[slot] = structuredClone(pattern());
-    copying = false;
-    report(`Copied to ${tracks[target]} pattern ${slot + 1}.`);
+    if (!copySource) {
+      copySource = { kind: "pattern", track: target, slot };
+      report("Now choose where to copy it.");
+    } else if (
+      copySource.kind === "pattern" &&
+      sameFamily(copySource.track, target)
+    ) {
+      part.patterns[slot] = structuredClone(
+        parts[copySource.track].patterns[copySource.slot],
+      );
+      copying = false;
+      copySource = null;
+      report(`Copied to ${tracks[target]} pattern ${slot + 1}.`);
+    } else report("Copy between synth tracks or between drum tracks.");
+    render();
+    return;
+  } else if (shifted) {
+    part.chain = [slot];
+    part.queued = null;
+    transport?.jump(target);
+    report(`${tracks[target]} · ${slot + 1}`);
   } else {
-    const anchor = slots[target];
-    const chain = shifted
-      ? Array.from(
-          { length: Math.abs(slot - anchor) + 1 },
-          (_, offset) => Math.min(anchor, slot) + offset,
-        )
-      : [slot];
-    if (transport?.timer) part.queued = chain;
-    else part.chain = chain;
+    if (transport?.timer) part.queued = [slot];
+    else part.chain = [slot];
     report(
-      `${tracks[target]} · ${chain.map((value) => value + 1).join(" → ")}${transport?.timer ? " queued" : ""}`,
+      `${tracks[target]} · ${slot + 1}${transport?.timer ? " queued" : ""}`,
     );
   }
   slots[target] = slot;
+  const keep = held;
   changeTrack(target);
+  held = keep;
+  render();
 }
 
 function setTrackPreset(part, index) {
@@ -604,6 +707,134 @@ function setTrackPreset(part, index) {
   if (!part.patch) return;
   part.patch = makePatch(index, pack);
   part.settings = part.patch.macros.map((key) => part.patch.values[key]);
+}
+
+function copyStep(stepIndex) {
+  if (!copySource) {
+    copySource = {
+      kind: "step",
+      track,
+      step: structuredClone(pattern().steps[stepIndex]),
+    };
+    report("Now choose the destination step.");
+  } else if (
+    copySource.kind === "step" &&
+    sameFamily(copySource.track, track)
+  ) {
+    pattern().steps[stepIndex] = copySource.step;
+    copying = false;
+    copySource = null;
+    report(`Copied to step ${stepIndex + 1}.`);
+  } else report("Copy between synth tracks or between drum tracks.");
+}
+
+function toggleNote(step, note) {
+  if (step.notes.includes(note)) {
+    step.notes = step.notes.filter((other) => other !== note);
+    delete step.offsets?.[note];
+  } else {
+    if (step.notes.length >= 6) return report("A step holds up to six notes.");
+    if (!step.notes.length && fixed) step.velocity = fixedVelocity;
+    step.notes = [...step.notes, note];
+    void audition(track, note, parts[track].patch);
+  }
+}
+
+function keyboardNote(index) {
+  const row =
+    (mode === "Expanded" ? 3 : 1) -
+    Math.floor((index - (mode === "Expanded" ? 0 : 16)) / 8);
+  return padNote(row, index % 8, octave, scales[scaleName], root);
+}
+
+function pressSample(sample) {
+  const part = parts[track];
+  if (held?.kind === "step") {
+    const step = pattern().steps[selectedStep];
+    step.sample = sample === part.preset ? null : sample;
+    if (!step.notes.length) step.notes = [0];
+    held.used = true;
+    report(`Step ${selectedStep + 1} · ${sampleName(sample)}`);
+    void audition(track, 0, sample);
+    recoverSoon();
+  } else if (shifted) {
+    void audition(track, 0, sample);
+  } else {
+    part.preset = sample;
+    void audition(track, 0);
+    recoverSoon();
+  }
+  render();
+}
+
+function pressStep(index) {
+  const stepIndex = index + stepPage * 16;
+  const current = pattern();
+  const step = current.steps[stepIndex];
+  if (held?.kind === "step" && held.step !== stepIndex) dropHold();
+  if (clearing) {
+    current.steps[stepIndex] = emptyStep();
+    clearing = false;
+  } else if (copying) {
+    copyStep(stepIndex);
+  } else if (mode === "Pattern settings") {
+    if (shifted) {
+      current.start = stepIndex;
+      current.end = Math.max(current.end, stepIndex);
+    } else {
+      current.end = stepIndex;
+      current.start = Math.min(current.start, stepIndex);
+    }
+    report(`Pattern range: ${current.start + 1}–${current.end + 1}.`);
+  } else if (mode === "Note" && !recording && !shifted) {
+    if (step.notes.length) {
+      step.notes = [];
+      delete step.offsets;
+      delete step.ticks;
+    } else {
+      step.notes = [track < 4 ? parts[track].note : 0];
+      if (fixed) step.velocity = fixedVelocity;
+    }
+  }
+  selectedStep = stepIndex;
+  render();
+}
+
+function pressValue(index) {
+  const step = pattern().steps[selectedStep];
+  const value = index - 16;
+  if (mode === "Pattern settings") {
+    if (value < 8) pattern().rate = value;
+    else if (value >= 12) pattern().direction = value - 12;
+  } else if (mode === "Velocity") step.velocity = (value + 1) / 16;
+  else if (mode === "Probability") step.probability = (value + 1) / 8;
+  else if (!step.notes.length) report("Add a note to this step first.");
+  else if (mode === "Gate") step.gate = pressGate(step.gate, value + 1);
+  else if (value === 7) step.tie = !step.tie;
+  else if (value === 15) step.gate = 16;
+  else if (value < 6 && track >= 4) {
+    const ticks = drumTicks(step).map(Math.floor);
+    const next = ticks.includes(value)
+      ? ticks.filter((tick) => tick !== value)
+      : [...ticks, value];
+    if (next.length) {
+      step.ticks = [...new Set(next)].sort();
+      step.micro = step.ticks[0];
+      step.retrigger = 1;
+    }
+  } else if (value < 6) {
+    const note = selectedNote(step);
+    step.offsets = { ...step.offsets, [note]: value };
+  } else if (value >= 8 && step.notes[value - 8] !== undefined) {
+    parts[track].note = step.notes[value - 8];
+  }
+  render();
+}
+
+function selectedNote(step) {
+  return step.notes.includes(parts[track].note)
+    ? parts[track].note
+    : step.notes[0];
 }
 
 function pressPad(index) {
@@ -628,75 +859,155 @@ function pressPad(index) {
     applyMix();
     render();
   } else if (mode === "Mixer" && index >= 16) {
-    selectScene(index - 16);
+    pressScene(index - 16);
   } else if (mode === "FX" && index < 24) {
+    fxType = index < 16 ? "delay" : "reverb";
     if (index < 16) effects.delay = index;
     else effects.reverb = index - 16;
     audio?.mix.setEffects(effects, bpm);
     render();
-  } else if (mode === "Sidechain" && index < 4) {
-    effects.source = index + 4;
+  } else if (mode === "Sidechain") {
+    if (index >= 4 && index < 8) effects.source = index;
+    else if (index >= 16) {
+      const target = sidePage * 2 + Math.floor((index - 16) / 8);
+      channels[target].duck = (index % 8) / 7;
+    }
     audio?.mix.resetDuck();
     render();
   } else if (mode === "Scales") {
-    if (index < 12) root = index;
-    else if (index >= 16) scaleName = scaleChoices[index - 16];
+    if (index < 16) root = rootPads[index] ?? root;
+    else scaleName = scaleChoices[index - 16];
     render();
   } else if (mode === "Patterns") {
     selectPattern(index);
-  } else if (mode === "Expanded" && track < 4) {
-    void audition(track, noteAt(index, octave, scales[scaleName], root));
-  } else if (stepModes.has(mode) && index < 16) {
-    const stepIndex = index + stepPage * 16;
-    const current = pattern();
-    const step = current.steps[stepIndex];
-    if (clearing) {
-      current.steps[stepIndex] = emptyStep();
-      clearing = false;
-    } else if (copying) {
-      current.steps[stepIndex] = structuredClone(current.steps[selectedStep]);
-      copying = false;
-    } else if (mode === "Pattern settings") {
-      if (startPoint === null) {
-        startPoint = stepIndex;
-        report(`Start marker ${stepIndex + 1}. Choose the other end.`);
-      } else {
-        current.start = Math.min(startPoint, stepIndex);
-        current.end = Math.max(startPoint, stepIndex);
-        startPoint = null;
-        report(`Pattern range: ${current.start + 1}–${current.end + 1}.`);
-      }
-    } else if (mode === "Note" && !recording && !shifted) {
-      step.notes = step.notes.length ? [] : [track < 4 ? parts[track].note : 0];
-    }
-    selectedStep = stepIndex;
+  } else if (mode === "Projects") {
+    pressSlot(projectPage * 32 + index + 1);
+  } else if (mode === "Packs") {
+    changePack(index);
     render();
-  } else if (stepModes.has(mode) && mode !== "Note") {
-    const step = pattern().steps[selectedStep];
-    const value = index - 16;
-    if (mode === "Pattern settings") {
-      if (value < 4) pattern().direction = value;
-      if (value >= 8) pattern().rate = value - 8;
-    }
-    if (mode === "Velocity") step.velocity = (value + 1) / 16;
-    if (mode === "Probability") step.probability = (value + 1) / 16;
-    if (mode === "Gate") {
-      if (value === 15) step.tie = !step.tie;
-      else step.gate = (value + 1) / 8;
-    }
-    if (mode === "Microstep") {
-      if (value < 6) step.micro = value;
-      if (value >= 8 && track >= 4) step.retrigger = value - 7;
-    }
-    render();
-  } else if (mode === "Note") {
-    if (track < 4) {
-      void audition(track, noteAt(index - 16, octave, scales[scaleName], root));
-    } else if (index < 20) {
-      changeTrack(index - 12);
+  } else if (mode === "Expanded") {
+    if (track < 4) void audition(track, keyboardNote(index));
+    else {
+      changeTrack(index - 24);
       void audition(track, 0);
     }
+  } else if (stepModes.has(mode) && index < 16) {
+    pressStep(index);
+  } else if (stepModes.has(mode) && mode !== "Note") {
+    pressValue(index);
+  } else if (mode === "Note") {
+    if (track >= 4) pressSample(samplePage * 16 + index - 16);
+    else if (held?.kind === "step") {
+      toggleNote(pattern().steps[selectedStep], keyboardNote(index));
+      held.used = true;
+      render();
+      recoverSoon();
+    } else void audition(track, keyboardNote(index));
   }
+}
+
+function pressScene(scene) {
+  if (held?.kind === "scene" && held.scene !== scene) {
+    choosingScenes = true;
+    firstScene = held.scene;
+    held.used = true;
+    selectScene(scene);
+    choosingScenes = false;
+    firstScene = null;
+    render();
+  } else if (copying) {
+    if (!copySource) {
+      if (!scenes[scene]) return report("Choose a saved scene to copy.");
+      copySource = { kind: "scene", scene: structuredClone(scenes[scene]) };
+      report("Now choose where to copy it.");
+    } else if (copySource.kind === "scene") {
+      scenes[scene] = copySource.scene;
+      copying = false;
+      copySource = null;
+      report(`Copied to scene ${scene + 1}.`);
+    }
+    render();
+  } else selectScene(scene);
+}
+
+function pressSlot(slot) {
+  projectSlot.value = slot;
+  overwrite = null;
+  render();
+  if (savedSlots.has(slotKey(slot)))
+    document.querySelector("#load-slot").click();
+  else report(`Slot ${slot} is empty. Save stores this session there.`);
+}
+
+// Holding a pad: press and hold with a pointer, or right-click to keep it held
+// with a mouse.
+function holdTarget(index) {
+  if (clearing || copying) return null;
+  if (stepModes.has(mode) && index < 16)
+    return { kind: "step", step: index + stepPage * 16, index };
+  if (mode === "Patterns")
+    return {
+      kind: "pattern",
+      track: index % 8,
+      slot: patternPage * 4 + Math.floor(index / 8),
+      index,
+    };
+  if (mode === "Mixer" && index >= 16 && scenes[index - 16])
+    return { kind: "scene", scene: index - 16, index };
+  return null;
+}
+
+function hold(target) {
+  held = target;
+  pending = null;
+  if (target.kind === "step") {
+    selectedStep = target.step;
+    const step = pattern().steps[selectedStep];
+    if (!transport?.timer && step.notes.length)
+      for (const note of step.notes)
+        void audition(
+          track,
+          note,
+          parts[track].patch ?? step.sample ?? parts[track].preset,
+        );
+  }
+  render();
+}
+
+function commitPending() {
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  hold(pending);
+}
+
+// End any hold. A pointer still down on the pad must not tap it on release.
+function dropHold() {
+  if (pending) clearTimeout(pending.timer);
+  if (held && !held.latched) pads[held.index].dataset.skip = "yes";
+  held = pending = null;
+}
+
+function release() {
+  if (!held && !pending) return;
+  dropHold();
+  render();
+}
+
+function sameTarget(one, other) {
+  return (
+    one &&
+    other &&
+    ["kind", "step", "track", "slot", "scene"].every(
+      (key) => one[key] === other[key],
+    )
+  );
+}
+
+function toggleHold(index) {
+  const target = holdTarget(index);
+  if (!target) return;
+  if (sameTarget(held, target)) release();
+  else hold({ ...target, latched: true });
 }
 
 function control(container, name, label, action, secondary = "") {
@@ -736,15 +1047,22 @@ for (const [index, label] of [
   let drag = null;
   function adjust(next) {
     const previous = input.value;
+    const step = Number(input.step);
     input.valueAsNumber =
-      Math.round(Math.max(0, Math.min(1, next)) * 100) / 100;
+      Math.round(Math.max(0, Math.min(1, next)) / step) * step;
     if (input.value !== previous)
       input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  function finish() {
+    if (!clearedAutomation) return;
+    clearedAutomation = clearing = false;
+    render();
   }
   input.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
     event.preventDefault();
     if (drag) return;
+    commitPending();
     input.focus({ preventScroll: true });
     input.setPointerCapture(event.pointerId);
     drag = {
@@ -765,53 +1083,182 @@ for (const [index, label] of [
     if (drag?.id !== event.pointerId || drag.moved) return;
     const { top, height } = dial.getBoundingClientRect();
     const position = (event.clientY - top) / height;
-    if (position >= 0 && position < 0.4) adjust(drag.value + 0.05);
-    if (position > 0.6 && position <= 1) adjust(drag.value - 0.05);
+    const nudge = tempoField.hidden ? 0.05 : 0.005;
+    if (position >= 0 && position < 0.4) adjust(drag.value + nudge);
+    if (position > 0.6 && position <= 1) adjust(drag.value - nudge);
   });
   input.addEventListener("lostpointercapture", (event) => {
     if (drag?.id === event.pointerId) drag = null;
+    finish();
   });
+  input.addEventListener("change", finish);
+  let scrolled = 0;
+  input.addEventListener(
+    "wheel",
+    (event) => {
+      if (input.disabled || !event.deltaY) return;
+      event.preventDefault();
+      // Trackpads send many small deltas, so move once per notch of travel.
+      scrolled += event.deltaY * (event.deltaMode ? 40 : 1);
+      if (Math.abs(scrolled) < 50) return;
+      adjust(
+        input.valueAsNumber - Math.sign(scrolled) * Number(input.step) * 2,
+      );
+      scrolled = 0;
+      finish();
+    },
+    { passive: false },
+  );
   const caption = document.createElement("span");
   caption.textContent = label;
   encoder.append(dial, input, caption);
   input.addEventListener("input", () => {
     if (input.disabled) return;
-    const value = Number(input.value);
-    if (index === 0) volume = value;
-    else if (index === 9) {
-      filter = value;
-      describeFilter(input);
-    } else {
-      const part = parts[track];
-      const slot = part.patch ? index - 1 : drumMacros[index - 1][0];
-      const position =
-        recording && transport?.timer
-          ? transport.recordingPosition(track, quantized)
-          : null;
-      if (position)
-        part.patterns[position.slot].steps[position.index].macros[slot] = value;
-      else if (shifted || recording)
-        pattern().steps[selectedStep].macros[slot] = value;
-      else part.settings[slot] = value;
-    }
-    dial.style.setProperty("--angle", `${value * 270 - 135}deg`);
+    knob(index).set(Number(input.value));
+    renderKnob(index);
     applyMaster();
+    renderMixPanel();
   });
   document.querySelector(".encoders").append(encoder);
   encoders.push({ dial, input, caption });
 }
 
+// What a knob does depends on the open view.
+function knob(index) {
+  if (index === 0)
+    return { label: "Volume", value: volume, set: (value) => (volume = value) };
+  if (index === 9)
+    return { label: "Filter", value: filter, set: (value) => (filter = value) };
+  const number = index - 1;
+  const unused = { label: `${index} —`, value: 0, disabled: true, set() {} };
+  if (!tempoField.hidden) {
+    if (number === 0)
+      return {
+        label: "Tempo",
+        value: (bpm - 40) / 200,
+        step: 0.005,
+        set: (value) => setTempo(Math.round(40 + value * 200)),
+      };
+    if (number === 1)
+      return {
+        label: "Swing",
+        value: (swing - 20) / 60,
+        step: 0.005,
+        set: (value) => setSwing(Math.round(20 + value * 60)),
+      };
+    if (number === 4)
+      return {
+        label: "Click",
+        value: clickLevel,
+        set: (value) => {
+          clickLevel = value;
+          if (audio) audio.clickLevel = value;
+        },
+      };
+    return unused;
+  }
+  if (mode === "Mixer" || mode === "FX") {
+    const channel = channels[number];
+    const key = mode === "FX" ? fxType : mixPan ? "pan" : "level";
+    const suffix = {
+      delay: "Delay",
+      reverb: "Reverb",
+      pan: "Pan",
+      level: "Level",
+    };
+    return {
+      label: `${shortTrack(number)} ${suffix[key]}`,
+      value: key === "pan" ? (channel.pan + 1) / 2 : channel[key],
+      set: (value) => {
+        if (key === "pan")
+          channel.pan = clearing ? 0 : Math.round((value * 2 - 1) * 100) / 100;
+        else channel[key] = value;
+        if (clearing && key === "pan") clearedAutomation = true;
+        applyMix();
+      },
+    };
+  }
+  const part = parts[track];
+  const drum = part.patch ? null : drumMacros[number];
+  const slot = part.patch ? number : drum?.[0];
+  if (slot === undefined) return unused;
+  const [factoryKey, factoryLabel] = factoryMacros[number];
+  const key = part.patch?.macros[slot];
+  const name = !part.patch
+    ? drum[1]
+    : key === factoryKey
+      ? factoryLabel
+      : synthMacros.find(([macro]) => macro === key)[1];
+  const step = pattern().steps[selectedStep];
+  const locking = shifted || recording || held?.kind === "step";
+  const value =
+    (locking ? step.macros[slot] : undefined) ?? part.settings[slot];
+  return {
+    label: `${index} ${name}`,
+    value,
+    set: (next) => {
+      if (clearing) {
+        // Turning a knob down with Clear on removes its automation.
+        if (next < value) {
+          for (const item of pattern().steps) delete item.macros[slot];
+          clearedAutomation = true;
+          report(`${name} automation cleared.`);
+        }
+        return;
+      }
+      const position =
+        recording && transport?.timer && held?.kind !== "step"
+          ? transport.recordingPosition(track, quantized)
+          : null;
+      if (position)
+        part.patterns[position.slot].steps[position.index].macros[slot] = next;
+      else if (locking) step.macros[slot] = next;
+      else part.settings[slot] = next;
+    },
+  };
+}
+
+function renderKnob(index) {
+  const { dial, input, caption } = encoders[index];
+  const binding = knob(index);
+  input.disabled = Boolean(binding.disabled);
+  input.step = binding.step ?? 0.01;
+  input.value = binding.value;
+  caption.textContent = binding.label;
+  if (index === 9) describeFilter(input);
+  else if (!tempoField.hidden && index > 0 && index < 3)
+    input.setAttribute("aria-valuetext", `${index === 1 ? bpm : swing}`);
+  else input.removeAttribute("aria-valuetext");
+  dial.style.setProperty("--angle", `${input.valueAsNumber * 270 - 135}deg`);
+}
+
 const utility = ".utility";
 control(utility, "Scales", "Scales", () => chooseMode("Scales"));
-control(utility, "Octave down", "▼", () => {
-  octave = Math.max(-3, octave - 1);
+function arrow(direction) {
+  const wrap = (value, count) => (value + direction + count) % count;
+  if (mode === "Note" && track >= 4)
+    samplePage = wrap(samplePage, samplePageCount());
+  else if (soundPageSize()) soundPage = wrap(soundPage, soundPageCount());
+  else if (mode === "Mixer") mixPan = direction > 0;
+  else if (mode === "Sidechain") sidePage = direction > 0 ? 1 : 0;
+  else if (mode === "Patterns") patternPage = direction > 0 ? 1 : 0;
+  else if (mode === "Projects") projectPage = direction > 0 ? 1 : 0;
+  else octave = Math.max(-3, Math.min(2, octave + direction));
   render();
-});
-control(utility, "Octave up", "▲", () => {
-  octave = Math.min(2, octave + 1);
-  render();
-});
+}
+control(utility, "Octave down", "▼", () => arrow(-1));
+control(utility, "Octave up", "▲", () => arrow(1));
 control(utility, "Step page 1–16", "1–16", () => {
+  if (copying && !copySource && stepModes.has(mode)) {
+    const { steps } = pattern();
+    steps.splice(16, 16, ...structuredClone(steps.slice(0, 16)));
+    copying = false;
+    copySource = null;
+    render();
+    report("Copied steps 1–16 to 17–32.");
+    return;
+  }
+  if (held?.kind === "step") dropHold();
   if (mode === "Patterns") patternPage = 1 - patternPage;
   else if (soundPageSize()) soundPage = (soundPage + 1) % soundPageCount();
   else {
@@ -840,7 +1287,6 @@ const tempoButton = control(
       return;
     }
     showTempo(tempoField.hidden);
-    if (!tempoField.hidden) tempo.focus();
   },
   "Tap",
 );
@@ -856,6 +1302,7 @@ control(
       report(metronome ? "Metronome on." : "Metronome off.");
       return;
     }
+    dropHold();
     clearing = !clearing;
     copying = false;
     render();
@@ -875,19 +1322,16 @@ control(
   "Duplicate",
   () => {
     if (shifted) {
-      const steps = pattern().steps;
-      const start = pattern().start;
-      const count = pattern().end - start + 1;
-      const left = start + Math.floor(Math.random() * count);
-      const right = start + ((left - start + 1) % count);
-      [steps[left], steps[right]] = [steps[right], steps[left]];
+      mutate(pattern());
       report("Mutated the active pattern.");
     } else {
+      dropHold();
       copying = !copying;
+      copySource = null;
       clearing = false;
       report(
         copying
-          ? "Choose a destination step or pattern."
+          ? "Choose what to copy: a step, pattern or scene."
           : "Duplicate cancelled.",
       );
     }
@@ -909,18 +1353,9 @@ control(
   utility,
   "Projects",
   "Projects",
-  () => {
-    if (
-      activeTool !== "pack-tools" &&
-      (shifted ||
-        (activeTool === "project-tools" &&
-          toolOpener === controls.get("Projects")))
-    ) {
-      openTool("pack-tools", controls.get("Projects"));
-    } else showProjects("Projects");
-  },
+  () => cycleView("Projects", "Packs"),
   "Packs",
-).setAttribute("aria-controls", "project-tools");
+);
 control(utility, "Shift", "Shift", () => {
   stickyShift = !stickyShift;
   updateShift();
@@ -1068,10 +1503,31 @@ for (let index = 0; index < 32; index++) {
     pad.tabIndex = 0;
   });
   pad.addEventListener("click", (event) => {
-    if (!pad.dataset.direct || event.detail === 0) pressPad(index);
+    if (pad.dataset.skip) delete pad.dataset.skip;
+    else if (held?.latched && sameTarget(held, holdTarget(index))) release();
+    else if (!pad.dataset.direct || event.detail === 0) pressPad(index);
   });
   pad.addEventListener("pointerdown", (event) => {
-    if (pad.dataset.direct && event.button === 0) pressPad(index);
+    delete pad.dataset.skip;
+    pad.dataset.pointer = event.pointerType;
+    if (event.button !== 0) return;
+    commitPending();
+    if (pad.dataset.direct) return pressPad(index);
+    const target = holdTarget(index);
+    if (!target) return;
+    if (held) {
+      // A second finger on another pad acts straight away.
+      if (held.latched && held.kind === "step" && held.index !== index)
+        held = null;
+      return;
+    }
+    pending = { ...target, pointer: event.pointerId };
+    pending.timer = setTimeout(commitPending, 400);
+  });
+  pad.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    if (pad.dataset.pointer === "touch") return;
+    toggleHold(index);
   });
   cell.append(pad);
   grid.lastElementChild.append(cell);
@@ -1080,6 +1536,11 @@ for (let index = 0; index < 32; index++) {
 
 grid.addEventListener("keydown", (event) => {
   const index = pads.indexOf(event.target);
+  if (index >= 0 && event.key === "Enter" && event.shiftKey) {
+    event.preventDefault();
+    if (!event.repeat) toggleHold(index);
+    return;
+  }
   if (
     index < 0 ||
     event.defaultPrevented ||
@@ -1121,6 +1582,21 @@ grid.addEventListener("keydown", (event) => {
   }
 });
 
+for (const type of ["pointerup", "pointercancel"]) {
+  document.addEventListener(type, (event) => {
+    // The click for this release has fired by the time this runs.
+    setTimeout(() => pads.forEach((pad) => delete pad.dataset.skip));
+    if (pending?.pointer === event.pointerId) {
+      clearTimeout(pending.timer);
+      pending = null;
+    } else if (held && !held.latched && held.pointer === event.pointerId) {
+      // The click that follows a hold must not also tap the pad.
+      pads[held.index].dataset.skip = "yes";
+      release();
+    }
+  });
+}
+
 let pointerKey = null;
 document.addEventListener("pointerdown", (event) => {
   pointerKey = event.target.closest(".instrument .key");
@@ -1130,6 +1606,7 @@ document.addEventListener("focusin", (event) => {
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Tab") pointerKey = null;
+  if (event.key === "Escape") release();
   if (
     event.key === "Shift" &&
     !main.inert &&
@@ -1137,7 +1614,9 @@ document.addEventListener("keydown", (event) => {
     !event.altKey &&
     !event.ctrlKey &&
     !event.metaKey &&
-    !event.target.closest("input, select, textarea, [contenteditable], dialog")
+    !event.target.closest(
+      "input:not([type=range]), select, textarea, [contenteditable], dialog",
+    )
   ) {
     shiftKeys.add(event.code);
     updateShift();
@@ -1179,7 +1658,8 @@ document.addEventListener("keydown", (event) => {
   if (/^[1-8]$/.test(key)) return run(() => changeTrack(Number(key) - 1));
 
   const note = key.length === 1 ? noteKeys.indexOf(key.toLowerCase()) : -1;
-  const playable = mode === "Note" ? note + 16 : note;
+  const playable =
+    mode === "Expanded" && track >= 4 ? (note < 4 ? note + 28 : -1) : note + 16;
   if (
     note >= 0 &&
     pads[playable]?.dataset.direct &&
@@ -1191,13 +1671,14 @@ document.addEventListener("keydown", (event) => {
 document.addEventListener("keyup", (event) => {
   if (event.key === "Shift" && shiftKeys.delete(event.code)) updateShift();
 });
-function releaseShiftKeys() {
+function releaseInputs() {
   shiftKeys.clear();
   updateShift();
+  release();
 }
-window.addEventListener("blur", releaseShiftKeys);
+window.addEventListener("blur", releaseInputs);
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) releaseShiftKeys();
+  if (document.hidden) releaseInputs();
 });
 
 function paintPad(
@@ -1243,6 +1724,7 @@ function render() {
   chainButton.hidden = mode !== "Mixer";
   chainButton.setAttribute("aria-pressed", choosingScenes);
   syncToolButtons();
+  setActive("Projects", mode === "Projects" || mode === "Packs");
   setActive("Note", mode === "Note" || mode === "Expanded");
   setActive("Preset", mode === "Preset" || mode === "Sample Flip");
   setActive("Mixer", mode === "Mixer");
@@ -1265,13 +1747,17 @@ function render() {
     ? track >= 4 && soundPage * soundPageSize() >= sampleCount
       ? "User"
       : `${soundPage * soundPageSize() + 1}–${(soundPage + 1) * soundPageSize()}`
-    : mode === "Patterns"
-      ? patternPage
-        ? "5–8"
-        : "1–4"
-      : stepPage
-        ? "17–32"
-        : "1–16";
+    : mode === "Projects"
+      ? projectPage
+        ? "33–64"
+        : "1–32"
+      : mode === "Patterns"
+        ? patternPage
+          ? "5–8"
+          : "1–4"
+        : stepPage
+          ? "17–32"
+          : "1–16";
   const page = controls.get("Step page 1–16");
   page.textContent = pageLabel;
   page.setAttribute(
@@ -1289,33 +1775,7 @@ function render() {
           : mode;
   document.querySelector("#readout-view").textContent =
     `${tracks[track]} / ${context} · P${slots[track] + 1}`;
-  encoders.forEach(({ dial, input, caption }, index) => {
-    const macro = index > 0 && index < 9;
-    const drum = macro && !part.patch ? drumMacros[index - 1] : null;
-    const slot = part.patch ? index - 1 : drum?.[0];
-    input.disabled = macro && slot === undefined;
-    const value =
-      index === 0
-        ? volume
-        : index === 9
-          ? filter
-          : ((shifted || recording ? step.macros[slot] : undefined) ??
-            part.settings[slot] ??
-            0);
-    input.value = value;
-    if (index === 9) describeFilter(input);
-    dial.style.setProperty("--angle", `${value * 270 - 135}deg`);
-    if (macro) {
-      const key = part.patch?.macros[slot];
-      const [factoryKey, factoryLabel] = factoryMacros[index - 1];
-      const label = part.patch
-        ? key === factoryKey
-          ? factoryLabel
-          : synthMacros.find(([name]) => name === key)[1]
-        : (drum?.[1] ?? "—");
-      caption.textContent = `${index} ${label}`;
-    }
-  });
+  encoders.forEach((_, index) => renderKnob(index));
   for (let index = 0; index < 32; index++) {
     const pad = pads[index];
     if (mode === "Preset" || (mode === "Sample Flip" && index >= 16)) {
@@ -1389,19 +1849,36 @@ function render() {
         `scene${selected ? " selected" : ""}`,
         { pressed: selected },
       );
-    } else if (mode === "Sidechain" && index < 4) {
-      const selected = effects.source === index + 4;
+    } else if (mode === "Sidechain" && index >= 4 && index < 8) {
+      const selected = effects.source === index;
       paintPad(
         index,
-        tracks[index + 4],
-        `Sidechain source · ${tracks[index + 4]}`,
+        tracks[index],
+        `Sidechain source · ${tracks[index]}`,
         `scene${selected ? " selected" : ""}`,
         { pressed: selected },
       );
-    } else if (mode === "Scales" && (index < 12 || index >= 16)) {
-      const isRoot = index < 12;
-      const name = isRoot ? pitchNames[index] : scaleChoices[index - 16];
-      const selected = isRoot ? root === index : scaleName === name;
+    } else if (mode === "Sidechain" && index >= 16) {
+      const target = sidePage * 2 + Math.floor((index - 16) / 8);
+      const amount = index % 8;
+      const selected = Math.abs(channels[target].duck - amount / 7) < 0.001;
+      const label = amount ? `${shortTrack(target)} ${amount}` : "Off";
+      paintPad(
+        index,
+        label,
+        `${tracks[target]} sidechain ${amount ? amount : "off"}`,
+        `scene${selected ? " selected" : ""}`,
+        { pressed: selected },
+      );
+    } else if (
+      mode === "Scales" &&
+      (index >= 16 || rootPads[index] !== undefined)
+    ) {
+      const isRoot = index < 16;
+      const name = isRoot
+        ? pitchNames[rootPads[index]]
+        : scaleChoices[index - 16];
+      const selected = isRoot ? root === rootPads[index] : scaleName === name;
       paintPad(
         index,
         name,
@@ -1409,55 +1886,97 @@ function render() {
         `scene ${selected ? "selected" : ""}`,
         { pressed: selected },
       );
+    } else if (mode === "Projects") {
+      const slot = projectPage * 32 + index + 1;
+      const current = Number(projectSlot.value) === slot;
+      const saved = savedSlots.has(slotKey(slot));
+      paintPad(
+        index,
+        `${slot}`,
+        `Project ${slot} · ${saved ? "saved" : "empty"}`,
+        current ? "step cursor" : saved ? "scene selected" : "dim",
+        { pressed: current },
+      );
+    } else if (mode === "Packs" && index < packNames.length) {
+      paintPad(
+        index,
+        packNames[index],
+        `Pack · ${packNames[index]}`,
+        `scene pack${pack === index ? " selected" : ""}`,
+        { pressed: pack === index },
+      );
     } else if (stepModes.has(mode) && index < 16) {
       const stepIndex = index + stepPage * 16;
       const hit = current.steps[stepIndex].notes.length > 0;
       const playhead =
         cursorPad() === index ? ` cursor${recording ? " recording" : ""}` : "";
+      const isHeld = held?.kind === "step" && held.step === stepIndex;
       const selected =
-        startPoint === stepIndex ||
+        isHeld ||
         (selectedStep === stepIndex &&
           (mode !== "Note" || shifted || recording));
       const outside = stepIndex < current.start || stepIndex > current.end;
       const sample =
-        mode === "Sample Flip" ? current.steps[stepIndex].sample : null;
+        mode === "Sample Flip" || track >= 4
+          ? current.steps[stepIndex].sample
+          : null;
       paintPad(
         index,
         stepIndex + 1,
         `Step ${stepIndex + 1}${sample == null ? "" : ` · ${sampleName(sample)}`}`,
-        `step${outside ? " outside" : ""}${hit ? " hit" : ""}${selected ? " edit-step" : ""}${playhead}`,
+        `step${outside ? " outside" : ""}${hit ? " hit" : ""}${sample == null ? "" : " flipped"}${selected ? " edit-step" : ""}${isHeld ? " held" : ""}${playhead}`,
         { pressed: mode === "Note" && !recording && !shifted ? hit : selected },
       );
     } else if (stepModes.has(mode) && mode !== "Note") {
       paintStepValue(index, step, current);
-    } else if ((mode === "Note" || mode === "Expanded") && track < 4) {
-      const note = noteAt(
-        mode === "Expanded" ? index : index - 16,
-        octave,
-        scales[scaleName],
-        root,
-      );
+    } else if (
+      (mode === "Note" && track < 4 && index >= 16) ||
+      (mode === "Expanded" && track < 4)
+    ) {
+      const note = keyboardNote(index);
+      if (note === null)
+        paintPad(index, "", "Unused pad", "dim", { disabled: true });
+      else
+        paintPad(
+          index,
+          noteName(note),
+          `Play ${noteName(note)}`,
+          `note${note % 12 === root ? " root" : ""}${held?.kind === "step" && step.notes.includes(note) ? " in-step" : ""}`,
+          { direct: true },
+        );
+    } else if (mode === "Note" && index >= 16) {
+      const sample = samplePage * 16 + index - 16;
+      const name = sampleName(sample);
+      pad.style.setProperty("--track", colors[track]);
       paintPad(
         index,
-        noteName(note),
-        `Play ${noteName(note)}`,
-        `note${note % 12 === root ? " root" : ""}`,
-        { direct: true },
+        name ?? "",
+        name ? `Play ${name}` : "Unused pad",
+        name ? `track${part.preset === sample ? " selected" : ""}` : "dim",
+        { direct: Boolean(name), disabled: !name },
       );
-    } else if (mode === "Note" && index < 20) {
-      const drum = index - 16;
-      const name = sampleName(parts[drum + 4].preset);
-      pad.style.setProperty("--track", colors[drum + 4]);
+    } else if (mode === "Expanded" && index >= 28) {
+      const drum = index - 24;
+      const name = sampleName(parts[drum].preset);
+      pad.style.setProperty("--track", colors[drum]);
       paintPad(
         index,
         name,
         `Play ${name}`,
-        `track ${track === drum + 4 ? "selected" : ""}`,
+        `track${track === drum ? " selected" : ""}`,
         { direct: true },
       );
     } else {
       paintPad(index, "", "Unused pad", "dim", { disabled: true });
     }
+    if (
+      (held?.kind === "pattern" &&
+        mode === "Patterns" &&
+        index % 8 === held.track &&
+        patternPage * 4 + Math.floor(index / 8) === held.slot) ||
+      (held?.kind === "scene" && mode === "Mixer" && index === held.scene + 16)
+    )
+      pad.classList.add("held");
   }
   if (pads[focusedPad].disabled) {
     const next = pads.findIndex((pad) => !pad.disabled);
@@ -1474,26 +1993,49 @@ function paintStepValue(index, step, current) {
   const value = index - 16;
   let label = "";
   let selected = false;
-  if (mode === "Velocity" || mode === "Probability") {
-    label = `${Math.round(((value + 1) * 100) / 16)}%`;
-    selected =
-      (mode === "Velocity" ? step.velocity : step.probability) ===
-      (value + 1) / 16;
+  if (mode === "Velocity") {
+    label = `${Math.min(127, (value + 1) * 8)}`;
+    selected = value < Math.round(step.velocity * 16);
+  } else if (mode === "Probability" && value < 8) {
+    label = `${(value + 1) * 12.5}%`;
+    selected = value < Math.round(step.probability * 8);
   } else if (mode === "Gate") {
-    label = value === 15 ? "Tie" : `${(value + 1) / 8}`;
-    selected = value === 15 ? step.tie : step.gate === (value + 1) / 8;
-  } else if (mode === "Microstep" && value < 6) {
-    label = `+${value}/6`;
-    selected = step.micro === value;
-  } else if (mode === "Microstep" && track >= 4 && value >= 8) {
-    label = `${value - 7}×`;
-    selected = step.retrigger === value - 7;
-  } else if (mode === "Pattern settings" && value < 4) {
-    label = directions[value];
-    selected = current.direction === value;
-  } else if (mode === "Pattern settings" && value >= 8) {
-    label = rateLabels[value - 8];
-    selected = current.rate === value - 8;
+    const last = Math.ceil(step.gate - 0.001) - 1;
+    selected = step.notes.length > 0 && value <= last;
+    const sixths = Math.round((step.gate - last) * 6);
+    label =
+      value === last && sixths < 6
+        ? `${value ? `${value} ` : ""}${sixths}/6`
+        : `${value + 1}`;
+  } else if (mode === "Microstep") {
+    if (value < 6) {
+      label = `${value + 1}`;
+      selected =
+        step.notes.length > 0 &&
+        (track >= 4
+          ? drumTicks(step).map(Math.floor).includes(value)
+          : noteTick(step, selectedNote(step)) === value);
+    } else if (value === 7) {
+      label = "Tie";
+      selected = step.tie;
+    } else if (value === 15) {
+      label = "16 steps";
+      selected = step.gate === 16;
+    } else if (
+      track < 4 &&
+      value >= 8 &&
+      value < 14 &&
+      step.notes[value - 8] !== undefined
+    ) {
+      label = noteName(step.notes[value - 8]);
+      selected = step.notes[value - 8] === selectedNote(step);
+    }
+  } else if (mode === "Pattern settings" && value < 8) {
+    label = rateLabels[value];
+    selected = current.rate === value;
+  } else if (mode === "Pattern settings" && value >= 12) {
+    label = directions[value - 12];
+    selected = current.direction === value - 12;
   }
   paintPad(
     index,
@@ -1562,6 +2104,13 @@ tempoButton.setAttribute("aria-expanded", "false");
 function showTempo(open) {
   tempoField.hidden = !open;
   tempoButton.setAttribute("aria-expanded", open);
+  encoders.forEach((_, index) => renderKnob(index));
+}
+
+function setSwing(value) {
+  swing = value;
+  swingField.value = value;
+  if (transport) transport.swing = value;
 }
 
 function setTempo(value) {
@@ -1805,6 +2354,7 @@ function snapshot() {
     filter,
     bipolarFilter: true,
     bipolarDrumEQ: true,
+    tripletRates: true,
     octave,
     scaleName,
     root,
@@ -1831,6 +2381,7 @@ function restoreProject(project) {
   if (!state.bipolarDrumEQ) {
     for (const part of state.parts) upgradeSoundMacros(part);
   }
+  if (!state.tripletRates) upgradeRates(state.parts);
   selectPack(state.pack ?? 0);
   applySamples(state.samples);
   legacyPlayers = state.players;
@@ -1840,6 +2391,10 @@ function restoreProject(project) {
   sceneChain = state.sceneChain ?? [];
   choosingScenes = false;
   firstScene = null;
+  dropHold();
+  copySource = null;
+  copying = clearing = false;
+  samplePage = 0;
   for (const key of Object.keys(effects)) effects[key] = state.effects[key];
   ({ bpm, volume, filter, octave, scaleName } = state);
   root = state.root ?? 0;
@@ -1892,7 +2447,9 @@ async function saveSlot() {
       return;
     }
     await writeProject(key, state);
+    savedSlots.add(key);
     overwrite = null;
+    if (mode === "Projects") render();
     projectStatus(`Saved to slot ${slot}.`);
   } catch {
     projectStatus("Could not save. Download a backup to keep your changes.");

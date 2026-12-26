@@ -20,14 +20,20 @@ export function makeKit(context, bank = 0, lazy = false) {
     const type = index % 4;
     const family = index % 16;
     const layer = Math.floor(index / 16);
-    const variant = Math.floor(family / 4) + bank * 0.7 + layer * 0.44;
+    // Cassette drums are pitched low, then dulled and crushed like old samples.
+    const tape = bank === 6;
+    const variant = tape
+      ? Math.floor(family / 4) * 0.45 + layer * 0.3 - 0.5
+      : Math.floor(family / 4) + bank * 0.7 + layer * 0.44;
     const tail =
-      [1, 0.73, 1.23, 1.07][layer] * [1, 0.86, 1.25, 0.94, 0.68, 1.5][bank];
+      [1, 0.73, 1.23, 1.07][layer] * [1, 0.86, 1.25, 0.94, 0.68, 1.5, 1.36][bank];
     const length = [0.46, 0.24, family === 6 ? 0.5 : 0.15, 0.29][type] * tail;
     const buffer = context.createBuffer(1, Math.ceil(rate * length), rate);
     const samples = buffer.getChannelData(0);
     let previous = 0;
     let peak = 1;
+    let dulled = 0;
+    let stored = 0;
     for (let frame = 0; frame < samples.length; frame++) {
       const t = frame / rate;
       const noise = random();
@@ -70,6 +76,14 @@ export function makeKit(context, bank = 0, lazy = false) {
           Math.sin(tau * (235 + family * 35) * t) *
           Math.sin(tau * (377 + layer * 45) * t);
         sample = sample * 0.43 + ring * Math.exp(-t * (14 + layer * 4)) * 0.65;
+      }
+      if (tape) {
+        dulled += (sample - dulled) * (type === 2 ? 0.55 : 0.32);
+        // Hold each value at about 12 kHz and keep 64 levels per side.
+        if (frame % Math.max(1, Math.round(rate / 12000)) === 0)
+          stored = Math.round(Math.tanh(dulled * 1.7) * 64) / 64;
+        const crackle = Math.abs(noise) > 0.996 ? noise * 0.16 : noise * 0.008;
+        sample = stored + crackle * Math.exp((-t * 7) / tail);
       }
       samples[frame] =
         sample * Math.max(0, Math.min(1, t * 1600, (length - t) * 1000));
@@ -427,10 +441,12 @@ export class GrooveAudio {
   }
 
   click(time) {
+    const volume = 0.16 * (this.clickLevel ?? 1);
+    if (volume < 0.001) return;
     const oscillator = this.context.createOscillator();
     const level = this.context.createGain();
     oscillator.frequency.value = 1340;
-    level.gain.setValueAtTime(0.16, time);
+    level.gain.setValueAtTime(volume, time);
     level.gain.exponentialRampToValueAtTime(0.001, time + 0.027);
     oscillator.connect(level).connect(this.output);
     this.startVoice({ nodes: [level] }, [oscillator], time, time + 0.028, true);
