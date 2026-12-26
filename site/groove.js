@@ -70,16 +70,10 @@ let activeTool = null;
 let toolOpener = null;
 
 function syncToolButtons() {
-  for (const button of [
-    soundsTool,
-    helpTool,
-    ...toolButtons,
-    controls.get("Save"),
-  ]) {
+  for (const button of [soundsTool, helpTool, ...toolButtons]) {
     button.setAttribute(
       "aria-expanded",
-      button.getAttribute("aria-controls") === activeTool &&
-        (button !== controls.get("Save") || shifted),
+      button.getAttribute("aria-controls") === activeTool,
     );
   }
 }
@@ -157,6 +151,8 @@ const modes = {
     "Pick a step above and assign a sample below. ▼ ▲ show more samples.",
   Projects:
     "Press a saved slot to load it. Press Save twice to store to the outlined slot.",
+  Setup:
+    "Shift toggles Sticky Shift. Pad 24 dims the pads. FX toggles the master compressor. Press Play to exit.",
   Packs: "Choose a sound pack.",
 };
 const stepModes = new Set([
@@ -207,6 +203,9 @@ let recording = false;
 let quantized = true;
 let shifted = false;
 let stickyShift = false;
+let stickyShiftEnabled = true;
+let dimPads = false;
+let setupReturn = null;
 const shiftKeys = new Set();
 let fixed = false;
 let viewLock = false;
@@ -475,6 +474,12 @@ function applyMaster() {
 }
 
 async function play() {
+  if (mode === "Setup") {
+    const { view, page } = setupReturn;
+    setupReturn = null;
+    chooseMode(view, page);
+    return;
+  }
   const resume = shifted;
   if (starting) return;
   if (transport?.timer) {
@@ -613,11 +618,12 @@ function sampleName(index) {
     : samples[index - sampleCount]?.name;
 }
 
-function chooseMode(next) {
+function chooseMode(next, page = 0) {
   dropHold();
+  if (!tempoField.hidden) showTempo(false);
   mode = next;
   copySource = null;
-  soundPage = 0;
+  soundPage = page;
   if (next === "Projects") void refreshSlots();
   render();
   report(
@@ -908,6 +914,12 @@ function pressPad(index) {
     render();
   } else if (mode === "Patterns") {
     selectPattern(index);
+  } else if (mode === "Setup" && index === 23) {
+    dimPads = !dimPads;
+    try {
+      localStorage.setItem("groove-dim-pads", String(dimPads));
+    } catch {}
+    render();
   } else if (mode === "Projects") {
     pressSlot(projectPage * 32 + index + 1);
   } else if (mode === "Packs") {
@@ -1056,7 +1068,12 @@ function control(container, name, label, action, secondary = "") {
       button.setAttribute("aria-label", `${name} · ${secondary}`);
   }
   button.disabled = !action;
-  if (action) button.addEventListener("click", action);
+  if (action)
+    button.addEventListener("click", () => {
+      if (mode === "Setup" && !["Shift", "Effects", "Play"].includes(name))
+        return;
+      action();
+    });
   document.querySelector(container).append(button);
   controls.set(name, button);
   return button;
@@ -1068,6 +1085,7 @@ function momentaryControl(name, begin, delay = 400, chord = false) {
   const button = controls.get(name);
   let skip = false;
   button.addEventListener("pointerdown", (event) => {
+    if (mode === "Setup") return;
     if (event.button !== 0 || controlHolds.has(event.pointerId)) return;
     skip = false;
     const hold = {
@@ -1235,6 +1253,7 @@ function knob(index) {
     return { label: "Filter", value: filter, set: (value) => (filter = value) };
   const number = index - 1;
   const unused = { label: `${index} —`, value: 0, disabled: true, set() {} };
+  if (mode === "Setup") return unused;
   if (!tempoField.hidden) {
     if (number === 0)
       return {
@@ -1519,11 +1538,14 @@ control(
   "Save",
   "Save",
   () => {
-    if (shifted) showProjects("Save");
-    else void saveSlot();
+    if (mode === "Setup") return;
+    if (!shifted) return void saveSlot();
+    setupReturn = { view: mode, page: soundPage };
+    pendingSave = null;
+    chooseMode("Setup");
   },
   "Setup",
-).setAttribute("aria-controls", "project-tools");
+);
 control(
   utility,
   "Projects",
@@ -1532,6 +1554,21 @@ control(
   "Packs",
 );
 control(utility, "Shift", "Shift", () => {
+  if (mode === "Setup") {
+    stickyShiftEnabled = !stickyShiftEnabled;
+    stickyShift = false;
+    try {
+      localStorage.setItem("groove-sticky-shift", String(stickyShiftEnabled));
+    } catch {}
+    updateShift();
+    render();
+    report(`Sticky Shift ${stickyShiftEnabled ? "on" : "off"}.`);
+    return;
+  }
+  if (!stickyShiftEnabled) {
+    report("Hold Shift or enable Sticky Shift in Setup.");
+    return;
+  }
   stickyShift = !stickyShift;
   updateShift();
   report(
@@ -1608,7 +1645,13 @@ control(
   ".right-rail",
   "Effects",
   "FX",
-  () => cycleView("FX", "Sidechain"),
+  () => {
+    if (mode !== "Setup") return cycleView("FX", "Sidechain");
+    effects.compressor = !effects.compressor;
+    audio?.mix.setEffects(effects, bpm);
+    render();
+    report(`Master compressor ${effects.compressor ? "on" : "off"}.`);
+  },
   "Side Chain",
 );
 control(".right-rail", "Record", "●", recordAction, "Quantise").classList.add(
@@ -1730,6 +1773,8 @@ document.addEventListener(
 try {
   performanceShortcuts.checked =
     localStorage.getItem("groove-performance-shortcuts") !== "off";
+  stickyShiftEnabled = localStorage.getItem("groove-sticky-shift") !== "false";
+  dimPads = localStorage.getItem("groove-dim-pads") === "true";
 } catch {}
 function updateShortcutLabels() {
   for (const [name, keys] of [
@@ -1944,6 +1989,7 @@ document.addEventListener("keydown", (event) => {
     (key === " " && (!button || button === pointerKey || grid.contains(button)))
   )
     return run(play);
+  if (mode === "Setup") return;
   if (key === "r" || key === "R") return run(recordAction);
   if (event.shiftKey) return;
   if (/^[1-8]$/.test(key)) return run(() => changeTrack(Number(key) - 1));
@@ -2025,7 +2071,12 @@ function render() {
   setActive("Note", mode === "Note" || mode === "Expanded");
   setActive("Preset", mode === "Preset" || mode === "Sample Flip");
   setActive("Mixer", mode === "Mixer");
-  setActive("Effects", mode === "FX" || mode === "Sidechain");
+  setActive(
+    "Effects",
+    mode === "Setup"
+      ? effects.compressor
+      : mode === "FX" || mode === "Sidechain",
+  );
   setActive("Scales", mode === "Scales");
   setActive("Velocity", mode === "Velocity" || fixed);
   setActive("Gate", mode === "Gate" || mode === "Microstep");
@@ -2036,9 +2087,12 @@ function render() {
   setActive("Patterns", mode === "Patterns" || viewLock);
   setActive("Play", playing);
   setActive("Record", recording);
-  setActive("Shift", shifted);
+  setActive("Shift", mode === "Setup" ? stickyShiftEnabled : shifted);
+  controls.get("Shift").classList.toggle("setup-toggle", mode === "Setup");
+  controls.get("Effects").classList.toggle("setup-toggle", mode === "Setup");
   controls.get("Save").classList.toggle("save-pending", pendingSave !== null);
   main.classList.toggle("shifted", shifted);
+  grid.classList.toggle("dim-pads", dimPads && mode !== "Setup");
   setActive("Clear", shifted ? metronome : clearing);
   setActive("Duplicate", copying);
   const pageLabel = soundPageSize()
@@ -2198,6 +2252,10 @@ function render() {
         `scene ${selected ? "selected" : ""}`,
         { pressed: selected },
       );
+    } else if (mode === "Setup" && index === 23) {
+      paintPad(index, "Dim pads", "Dim pads", "setup-brightness", {
+        pressed: dimPads,
+      });
     } else if (mode === "Projects") {
       const slot = projectPage * 32 + index + 1;
       const current = Number(projectSlot.value) === slot;
@@ -2369,7 +2427,7 @@ function paintStepValue(index, step, current) {
     label,
     label || "Unused pad",
     label
-      ? `scene${selected ? " selected" : ""}${label === "Tie" && selected ? " tie" : ""}`
+      ? `scene${selected ? " selected" : ""}${label === "Tie" && selected ? " tie" : ""}${mode === "Pattern settings" && value >= 12 ? " direction" : ""}`
       : "dim",
     { pressed: label ? selected : undefined, disabled: !label },
   );
@@ -2632,10 +2690,6 @@ async function confirmProjectLoad(title, action, status) {
   );
   if (!confirmed) status("Kept the current project.");
   return confirmed;
-}
-
-function showProjects(key) {
-  openTool("project-tools", controls.get(key), projectSlot);
 }
 
 function selectPack(index) {

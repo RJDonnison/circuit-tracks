@@ -207,8 +207,11 @@ h1 { font-size: clamp(1.5rem, 4vw, 2.75rem); line-height: 1.05; letter-spacing: 
 }
 .key.record { --key-light: #ff9297; color: #ff9297; }
 .key.play { --key-light: #d5f0a2; color: #d5f0a2; }
+.key.setup-toggle { --key-light: #bede9d; color: #ff9297; }
+.key.setup-toggle.active { color: #d5f0a2; }
 .key.save-pending { color: #161917; background: #f8f7e9; }
 .key.save-complete { color: #172315; background: #bede9d; }
+.key:is(.save-pending, .save-complete) small { color: inherit; }
 .key[data-steps="short"] { color: #acc4e2; }
 .key[data-steps="first"] { color: #a4d8ff; background: #294e71; }
 .key[data-steps="second"] { color: #ffe1bb; background: #6e4328; }
@@ -232,6 +235,8 @@ h1 { font-size: clamp(1.5rem, 4vw, 2.75rem); line-height: 1.05; letter-spacing: 
 .pad.track.selected { color: #151813; background: var(--track); }
 .pad.scene { background: #3f5948; }
 .pad.scene.selected { color: #172315; background: #bede9d; }
+.pad.setup-brightness { color: #1d211d; background: #f8f7e9; }
+.pad.setup-brightness[aria-pressed="true"] { background: #acafa5; }
 .pad.scene-slot.saved, .pad.track.locked-pattern { color: #1d211d; background: #f8f7e9; }
 .pad.scene-slot.selected, .pad.scene-slot.queued { color: #172315; background: #bede9d; }
 .pad.scene-slot.store { color: #221a10; background: #edbd7c; }
@@ -249,6 +254,7 @@ h1 { font-size: clamp(1.5rem, 4vw, 2.75rem); line-height: 1.05; letter-spacing: 
   @keyframes pad-pulse { to { filter: brightness(.72); } }
 }
 .pad.dim { color: #aeb5a8; background: #272b28; }
+.dim-pads [role="gridcell"]:not(:focus-within) { filter: brightness(.8); }
 figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .75rem; margin-block: 12px 20px; }
 #pad-keys, .landscape-tip { flex-basis: 100%; }
 .landscape-tip { display: none; }
@@ -260,7 +266,9 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 18px; }
   .intro, footer { gap: 9px; }
   .intro { margin-block: 20px 14px; }
   .masthead, main { width: calc(100% - 24px); }
-  .key small { display: none; }
+  main:not(.shifted) .key small { display: none; }
+  .key small { overflow-wrap: anywhere; }
+  .pad.direction { font-size: clamp(.34rem, 1.4cqw, .65rem); white-space: nowrap; }
 }
 
 main { margin-block: clamp(12px, 5vh, 64px); }
