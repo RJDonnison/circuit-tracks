@@ -125,11 +125,11 @@ const colors = [
   "#d1a5f2",
   "#9cdcc0",
   "#94baf2",
+  "#f2a9cf",
+  "#edbd7c",
+  "#f3dd83",
+  "#ab8cee",
   "#8cdae0",
-  "#edbd7c",
-  "#edbd7c",
-  "#edbd7c",
-  "#edbd7c",
 ];
 const modes = {
   Note: "Steps above, notes or samples below. Hold or right-click a step to edit it.",
@@ -139,7 +139,7 @@ const modes = {
   Sidechain:
     "Top pads 5–8 pick the trigger drum. Lower rows set each track's amount. ▼ ▲ switch Synth and MIDI.",
   Scales: "Choose a root on the upper keys and a scale on the lower pads.",
-  Expanded: "Notes or drum pads only. Press Shift and Note to return.",
+  Expanded: "Notes or drum pads only. Press Note again to return.",
   Patterns:
     "Select a pattern. Hold or right-click one and press another to chain. Shift switches at once.",
   "Pattern settings":
@@ -258,6 +258,7 @@ let metronome = false;
 const tempoTaps = [];
 const channels = Array.from({ length: 10 }, defaultChannel);
 const effects = defaultEffects();
+const automationLeds = new Set();
 const scenes = Array(16).fill(null);
 let activeScene = null;
 let queuedScene = null;
@@ -510,6 +511,13 @@ function follow() {
   if (transportRevision !== transport.revision) {
     transportRevision = transport.revision;
     if (mode === "Patterns" || mode === "Mixer") render();
+  }
+  if (mode === "Patterns") {
+    const playingSlots = parts.map((_, lane) => transport.cursor(lane)?.slot);
+    pads.forEach((pad, index) => {
+      const slot = patternPage * 4 + Math.floor(index / 8);
+      pad.classList.toggle("playing-pattern", playingSlots[index % 8] === slot);
+    });
   }
   requestAnimationFrame(follow);
 }
@@ -1110,8 +1118,11 @@ for (const [index, label] of [
     { passive: false },
   );
   const caption = document.createElement("span");
+  const led = document.createElement("i");
+  led.className = "dial-led";
+  led.setAttribute("aria-hidden", "true");
   caption.textContent = label;
-  encoder.append(dial, input, caption);
+  encoder.append(dial, input, led, caption);
   input.addEventListener("input", () => {
     if (input.disabled) return;
     knob(index).set(Number(input.value));
@@ -1120,7 +1131,7 @@ for (const [index, label] of [
     renderMixPanel();
   });
   document.querySelector(".encoders").append(encoder);
-  encoders.push({ dial, input, caption });
+  encoders.push({ dial, input, led, caption });
 }
 
 // What a knob does depends on the open view.
@@ -1135,6 +1146,7 @@ function knob(index) {
     if (number === 0)
       return {
         label: "Tempo",
+        color: "#94baf2",
         value: (bpm - 40) / 200,
         step: 0.005,
         set: (value) => setTempo(Math.round(40 + value * 200)),
@@ -1142,6 +1154,7 @@ function knob(index) {
     if (number === 1)
       return {
         label: "Swing",
+        color: "#edbd7c",
         value: (swing - 20) / 60,
         step: 0.005,
         set: (value) => setSwing(Math.round(20 + value * 60)),
@@ -1149,6 +1162,7 @@ function knob(index) {
     if (number === 4)
       return {
         label: "Click",
+        color: "#f4f3e9",
         value: clickLevel,
         set: (value) => {
           clickLevel = value;
@@ -1168,6 +1182,15 @@ function knob(index) {
     };
     return {
       label: `${shortTrack(number)} ${suffix[key]}`,
+      color:
+        key === "pan"
+          ? channel.pan < 0
+            ? "#94baf2"
+            : channel.pan > 0
+              ? "#f2a9cf"
+              : "#f4f3e9"
+          : { delay: "#f4b294", reverb: "#fbebc9", level: colors[number] }[key],
+      intensity: key === "pan" ? Math.abs(channel.pan) : channel[key],
       value: key === "pan" ? (channel.pan + 1) / 2 : channel[key],
       set: (value) => {
         if (key === "pan")
@@ -1195,6 +1218,7 @@ function knob(index) {
     (locking ? step.macros[slot] : undefined) ?? part.settings[slot];
   return {
     label: `${index} ${name}`,
+    color: recording && automationLeds.has(index) ? "#ff9297" : colors[track],
     value,
     set: (next) => {
       if (clearing) {
@@ -1210,6 +1234,7 @@ function knob(index) {
         recording && transport?.timer && held?.kind !== "step"
           ? transport.recordingPosition(track, quantized)
           : null;
+      if (recording) automationLeds.add(index);
       if (position)
         part.patterns[position.slot].steps[position.index].macros[slot] = next;
       else if (locking) step.macros[slot] = next;
@@ -1219,7 +1244,7 @@ function knob(index) {
 }
 
 function renderKnob(index) {
-  const { dial, input, caption } = encoders[index];
+  const { dial, input, led, caption } = encoders[index];
   const binding = knob(index);
   input.disabled = Boolean(binding.disabled);
   input.step = binding.step ?? 0.01;
@@ -1230,6 +1255,17 @@ function renderKnob(index) {
     input.setAttribute("aria-valuetext", `${index === 1 ? bpm : swing}`);
   else input.removeAttribute("aria-valuetext");
   dial.style.setProperty("--angle", `${input.valueAsNumber * 270 - 135}deg`);
+  const intensity =
+    index === 9
+      ? Math.abs(filter - 0.5) * 2
+      : (binding.intensity ?? binding.value);
+  const color =
+    index === 9 && filter !== 0.5 ? "#b6daf8" : (binding.color ?? "#f4f3e9");
+  led.style.setProperty("--led", color);
+  led.style.setProperty(
+    "--light",
+    binding.disabled ? 0.08 : 0.23 + intensity * 0.77,
+  );
 }
 
 const utility = ".utility";
@@ -1449,6 +1485,7 @@ function recordAction() {
 
 function toggleRecord() {
   recording = !recording;
+  automationLeds.clear();
   report(
     recording
       ? "Note recording armed. Select a step or play the pads during playback."
@@ -1482,9 +1519,10 @@ performanceShortcuts.addEventListener("change", () => {
     );
   } catch {}
 });
-tracks.forEach((label, index) =>
-  control(".tracks", label, label, () => changeTrack(index)),
-);
+tracks.forEach((label, index) => {
+  const button = control(".tracks", label, label, () => changeTrack(index));
+  button.style.setProperty("--key-light", colors[index]);
+});
 updateShortcutLabels();
 
 for (let index = 0; index < 32; index++) {
@@ -1760,6 +1798,13 @@ function render() {
           : "1–16";
   const page = controls.get("Step page 1–16");
   page.textContent = pageLabel;
+  page.dataset.steps = stepModes.has(mode)
+    ? stepPage
+      ? "second"
+      : current.end >= 16
+        ? "first"
+        : "short"
+    : "";
   page.setAttribute(
     "aria-label",
     `${pageLabel} · ${soundPageSize() ? "Sound bank" : mode === "Patterns" ? "Pattern bank" : "Step page"}`,
@@ -1805,7 +1850,7 @@ function render() {
         index,
         label,
         `${label} · ${tracks[lane]} pattern ${slot + 1}`,
-        `track${active ? " selected" : ""}${queued ? " scene queued" : ""}${slots[lane] === slot ? " edit-step" : ""}`,
+        `track${active ? " selected" : ""}${queued ? " queued-pattern" : ""}${playing && transport.cursor(lane)?.slot === slot ? " playing-pattern" : ""}${viewLock && slots[lane] === slot ? " locked-pattern" : ""}${slots[lane] === slot ? " edit-step" : ""}`,
         { pressed: active },
       );
     } else if (mode === "Mixer" && index < 8) {
@@ -1819,10 +1864,17 @@ function render() {
       );
     } else if (mode === "Mixer" && index >= 16) {
       const scene = index - 16;
+      const stored = scenes[scene];
+      const matches = stored?.chains.every(
+        (chain, lane) =>
+          chain.length === parts[lane].chain.length &&
+          chain.every((slot, offset) => slot === parts[lane].chain[offset]) &&
+          stored.mutes[lane] === channels[lane].muted,
+      );
       const state =
         queuedScene === scene
           ? "queued"
-          : activeScene === scene
+          : activeScene === scene && matches
             ? "active"
             : scenes[scene]
               ? firstScene === scene
@@ -1835,7 +1887,7 @@ function render() {
         index,
         `${scene + 1}`,
         `Scene ${scene + 1} · ${state}`,
-        `scene ${state === "queued" ? "queued" : state === "active" ? "selected" : state === "empty" ? "dim" : ""}${state === "chained" || state === "chain start" ? " edit-step" : ""}`,
+        `scene scene-slot${state === "queued" ? " queued" : state === "active" ? " selected" : state === "empty" ? " dim" : " saved"}${stored && shifted ? " store" : ""}${state === "chained" || state === "chain start" ? " edit-step" : ""}`,
         { pressed: state === "active" },
       );
     } else if (mode === "FX" && index < 24) {
@@ -1846,7 +1898,7 @@ function render() {
         index,
         label,
         index < 16 ? label : `Reverb · ${label}`,
-        `scene${selected ? " selected" : ""}`,
+        `effect ${index < 16 ? "delay" : "reverb"}${selected ? " selected" : ""}`,
         { pressed: selected },
       );
     } else if (mode === "Sidechain" && index >= 4 && index < 8) {
@@ -1920,11 +1972,14 @@ function render() {
         mode === "Sample Flip" || track >= 4
           ? current.steps[stepIndex].sample
           : null;
+      const boundary =
+        mode === "Pattern settings" &&
+        stepIndex === (shifted ? current.start : current.end);
       paintPad(
         index,
         stepIndex + 1,
         `Step ${stepIndex + 1}${sample == null ? "" : ` · ${sampleName(sample)}`}`,
-        `step${outside ? " outside" : ""}${hit ? " hit" : ""}${sample == null ? "" : " flipped"}${selected ? " edit-step" : ""}${isHeld ? " held" : ""}${playhead}`,
+        `step${outside ? " outside" : ""}${hit ? " hit" : ""}${sample == null ? "" : " flipped"}${boundary ? " boundary" : ""}${selected ? " edit-step" : ""}${isHeld ? " held" : ""}${playhead}`,
         { pressed: mode === "Note" && !recording && !shifted ? hit : selected },
       );
     } else if (stepModes.has(mode) && mode !== "Note") {
@@ -1934,6 +1989,7 @@ function render() {
       (mode === "Expanded" && track < 4)
     ) {
       const note = keyboardNote(index);
+      pad.style.setProperty("--track", colors[track]);
       if (note === null)
         paintPad(index, "", "Unused pad", "dim", { disabled: true });
       else
@@ -2041,7 +2097,9 @@ function paintStepValue(index, step, current) {
     index,
     label,
     label || "Unused pad",
-    label ? `scene${selected ? " selected" : ""}` : "dim",
+    label
+      ? `scene${selected ? " selected" : ""}${label === "Tie" && selected ? " tie" : ""}`
+      : "dim",
     { pressed: label ? selected : undefined, disabled: !label },
   );
 }
