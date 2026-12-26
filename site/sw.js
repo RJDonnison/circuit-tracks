@@ -52,6 +52,10 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  if (event.data === "apply-update") event.waitUntil(self.skipWaiting());
+});
+
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (

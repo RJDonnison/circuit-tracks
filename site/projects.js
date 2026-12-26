@@ -5,6 +5,8 @@ import { maxClipBytes, playerCount } from "./players.js";
 import {
   filters,
   modulation,
+  packNames,
+  patchCount,
   sampleCount,
   synthMacros,
   voiceModes,
@@ -77,7 +79,7 @@ const validPart = (part, track) =>
   integer(
     part.preset,
     0,
-    track < 4 ? 127 : sampleCount + customSampleCount - 1,
+    track < 4 ? patchCount - 1 : sampleCount + customSampleCount - 1,
   ) &&
   (track < 4 ? validPatch(part.patch) : part.patch === null);
 const validChannel = (channel) =>
@@ -94,7 +96,8 @@ const validPlayerSettings = (player) =>
   record(player) && unit(player.level) && bool(player.loop);
 const validPlayer = (player) =>
   validPlayerSettings(player) &&
-  (player.clip === null ||
+  (player.clip === undefined ||
+    player.clip === null ||
     (record(player.clip) &&
       validClipName(player.clip.name) &&
       player.clip.file instanceof Blob &&
@@ -104,7 +107,8 @@ export function validProject(project) {
   if (!record(project) || project.version !== 1) return false;
   const { effects } = project;
   return (
-    (project.pack === undefined || integer(project.pack, 0, 3)) &&
+    (project.pack === undefined ||
+      integer(project.pack, 0, packNames.length - 1)) &&
     (project.samples === undefined ||
       list(project.samples, customSampleCount, validSample)) &&
     (project.players === undefined ||
@@ -115,6 +119,7 @@ export function validProject(project) {
     unit(project.filter) &&
     (project.bipolarFilter === undefined || project.bipolarFilter === true) &&
     integer(project.octave, -3, 2) &&
+    (project.root === undefined || integer(project.root, 0, 11)) &&
     list(project.parts, 8, validPart) &&
     list(project.channels, 10, validChannel) &&
     list(project.scenes, 16, validScene) &&

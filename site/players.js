@@ -180,7 +180,7 @@ export function mountPlayers(container, enableAudio, onChange) {
     });
     return {
       snapshot: () => ({
-        clip,
+        clip: clip ?? null,
         loop: loop.checked,
         level: level.valueAsNumber,
       }),

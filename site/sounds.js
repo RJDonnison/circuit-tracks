@@ -32,6 +32,8 @@ export const waves = [
   "square",
   "glass",
   "reed",
+  "hollow",
+  "chime",
 ];
 export const filters = ["lowpass", "bandpass", "highpass"];
 export const voiceModes = ["poly", "mono", "legato"];
@@ -46,7 +48,14 @@ Object.assign(base, {
   sustain: 0.75,
 });
 
-export const packNames = ["Foundation", "Warehouse", "Drift", "Voltage"];
+export const packNames = [
+  "Foundation",
+  "Warehouse",
+  "Drift",
+  "Voltage",
+  "Ember",
+  "Tidal",
+];
 export const patchCount = 128;
 export const sampleCount = 64;
 
@@ -182,6 +191,8 @@ export function makePatch(index, pack = 0) {
     { attack: 0.015, release: 0.23, drive: 0.3, cutoff: 0.61 },
     { attack: 0.29, release: 0.59, drive: 0.045, cutoff: 0.72 },
     { attack: 0.025, release: 0.29, drive: 0.48, cutoff: 0.78 },
+    { attack: 0.02, release: 0.22, drive: 0.24, cutoff: 0.57 },
+    { attack: 0.12, release: 0.54, drive: 0.08, cutoff: 0.81 },
   ];
   const profile = profiles[pack];
   return {
@@ -191,6 +202,12 @@ export function makePatch(index, pack = 0) {
     octave: 0,
     lfoRate: 0.27,
     ...preset,
+    ...(pack >= 4
+      ? {
+          waveB: pack === 4 ? "hollow" : "chime",
+          lfoRate: pack === 4 ? 0.18 : 0.35,
+        }
+      : {}),
     name: patchName(index, pack),
     values: {
       ...base,

@@ -21,7 +21,8 @@ export function makeKit(context, bank = 0, lazy = false) {
     const family = index % 16;
     const layer = Math.floor(index / 16);
     const variant = Math.floor(family / 4) + bank * 0.7 + layer * 0.44;
-    const tail = [1, 0.73, 1.23, 1.07][layer] * [1, 0.86, 1.25, 0.94][bank];
+    const tail =
+      [1, 0.73, 1.23, 1.07][layer] * [1, 0.86, 1.25, 0.94, 0.68, 1.5][bank];
     const length = [0.46, 0.24, family === 6 ? 0.5 : 0.15, 0.29][type] * tail;
     const buffer = context.createBuffer(1, Math.ceil(rate * length), rate);
     const samples = buffer.getChannelData(0);
@@ -59,6 +60,16 @@ export function makeKit(context, bank = 0, lazy = false) {
             (bright * (family < 11 ? 0.8 : 0.23) + metal * 0.54) *
             (Math.exp((-t * (46 + variant * 5)) / tail) + secondHit * 0.57);
         }
+      }
+      if (bank === 4 && type !== 0) {
+        const wood = Math.sin(tau * (210 + family * 38) * t);
+        sample = sample * 0.5 + wood * Math.exp(-t * (42 + layer * 11)) * 0.58;
+      }
+      if (bank === 5 && type !== 0) {
+        const ring =
+          Math.sin(tau * (235 + family * 35) * t) *
+          Math.sin(tau * (377 + layer * 45) * t);
+        sample = sample * 0.43 + ring * Math.exp(-t * (14 + layer * 4)) * 0.65;
       }
       samples[frame] =
         sample * Math.max(0, Math.min(1, t * 1600, (length - t) * 1000));
@@ -109,6 +120,14 @@ export class GrooveAudio {
       reed: context.createPeriodicWave(
         new Float32Array(9),
         Float32Array.of(0, 1, 0.35, 0.53, 0.15, 0.2, 0.07, 0.13, 0.04),
+      ),
+      hollow: context.createPeriodicWave(
+        new Float32Array(8),
+        Float32Array.of(0, 1, 0, -0.48, 0, 0.24, 0, -0.11),
+      ),
+      chime: context.createPeriodicWave(
+        new Float32Array(11),
+        Float32Array.of(0, 1, 0, 0, 0.42, 0, 0.22, 0, 0, 0, 0.15),
       ),
     };
     const noise = noiseGenerator(194);

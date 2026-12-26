@@ -26,7 +26,7 @@ export function demoProject(pack, demo, loop = false) {
   const parts = newSession();
   const channels = Array.from({ length: 10 }, defaultChannel);
   const root = 42 + ((demo * 5 + pack * 2) % 12);
-  const bpm = [113, 126, 83, 148][pack] + demo;
+  const bpm = [113, 126, 83, 148, 96, 108][pack] + demo;
   for (const [track, part] of parts.entries()) {
     part.preset =
       track < 4

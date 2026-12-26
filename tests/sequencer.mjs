@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   newPattern,
   newSession,
+  noteAt,
   patternOrder,
   playbackStep,
   sceneDuration,
@@ -9,6 +10,8 @@ import {
   Transport,
 } from "../site/sequencer.js";
 
+assert.equal(noteAt(0, -1, [0, 2, 4, 7, 9]), 48);
+assert.equal(noteAt(5, -1, [0, 2, 4, 7, 9], 9), 69);
 assert.equal(stepDuration(120, 4, 50, 0), 0.125);
 assert.equal(stepDuration(120, 4, 70, 0), 0.175);
 assert.equal(stepDuration(120, 4, 70, 1), 0.075);

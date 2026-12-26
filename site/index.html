@@ -5,13 +5,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#151613">
-  <title>Groove — Performance sequencer</title>
-  <link rel="icon" href="./groove.svg" type="image/svg+xml">
+  <title>Groove</title>
+  <link rel="icon" href="./groove.svg" type="image/svg+xml" sizes="any">
   <link rel="stylesheet" href="./review.css">
   <script src="./groove.js" type="module"></script>
 </head>
 <body>
-  <main>
+  <main inert>
     <section id="exercise" class="sound-tools exercise" aria-labelledby="exercise-title" hidden>
       <h2 id="exercise-title" tabindex="-1"></h2>
       <p id="exercise-task"></p>
@@ -93,6 +93,7 @@
     </details>
     <details class="sound-tools" id="project-tools">
       <summary>Projects &amp; export</summary>
+      <p>Groove saves your current tracks and mix on this device. Use a project slot to keep a separate version or download a backup to move it.</p>
       <div class="patch-fields">
         <label>Project slot <select id="project-slot"></select></label>
         <button type="button" id="load-slot">Load slot</button>
@@ -109,6 +110,7 @@
       <p id="capture-help">Capture up to two minutes of the stereo mix, including file players and changes made while playing.</p>
       <p id="capture-status" role="status"></p>
       <p id="offline-status"></p>
+      <button type="button" id="apply-update" hidden>Save and reload to update</button>
     </details>
     <details class="sound-tools" id="pack-tools">
       <summary>Sound packs</summary>

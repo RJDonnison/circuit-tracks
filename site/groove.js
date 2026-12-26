@@ -67,7 +67,7 @@ const modes = {
   FX: "Choose one of 16 delays or 8 reverbs. Set sends in Mixer & effects.",
   Sidechain:
     "Choose a drum track to trigger ducking. Set the amount for each track in Mixer & effects.",
-  Scales: "Choose a scale for the note pads.",
+  Scales: "Choose a root on the upper pads and a scale on the lower pads.",
   Expanded: "All pads play notes. Press Shift and Note to return.",
   Patterns:
     "Select a pattern. With Shift lit, select an endpoint to chain from the selected pattern.",
@@ -95,13 +95,30 @@ const rateLabels = ["¼", "¼T", "⅛", "⅛T", "1/16", "1/16T", "1/32", "1/64"]
 const scales = {
   Minor: [0, 2, 3, 5, 7, 8, 10],
   Major: [0, 2, 4, 5, 7, 9, 11],
+  Dorian: [0, 2, 3, 5, 7, 9, 10],
+  Phrygian: [0, 1, 3, 5, 7, 8, 10],
+  Mixolydian: [0, 2, 4, 5, 7, 9, 10],
+  "Melodic minor": [0, 2, 3, 5, 7, 9, 11],
+  "Harmonic minor": [0, 2, 3, 5, 7, 8, 11],
+  "Bebop Dorian": [0, 2, 3, 4, 5, 7, 9, 10],
+  Blues: [0, 3, 5, 6, 7, 10],
   Pentatonic: [0, 3, 5, 7, 10],
+  "Major pentatonic": [0, 2, 4, 7, 9],
+  Lydian: [0, 2, 4, 6, 7, 9, 11],
+  "Whole tone": [0, 2, 4, 6, 8, 10],
+  Hirajoshi: [0, 2, 3, 7, 8],
+  "Hungarian minor": [0, 2, 3, 6, 7, 8, 11],
   Chromatic: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
 };
+const scaleChoices = Object.keys(scales);
+const pitchNames = Array.from({ length: 12 }, (_, root) =>
+  noteName(60 + root).slice(0, -1),
+);
 let mode = "Note";
 let track = 0;
 let octave = -1;
 let scaleName = "Minor";
+let root = 0;
 let cursor = null;
 let recording = false;
 let quantized = true;
@@ -404,6 +421,7 @@ async function audition(index, note, previewSound) {
     step.micro = position.micro;
     if (fixed) step.velocity = 1;
     render();
+    recoverSoon();
   }
   try {
     await enableAudio();
@@ -532,13 +550,14 @@ function pressPad(index) {
     effects.source = index + 4;
     audio?.mix.resetDuck();
     render();
-  } else if (mode === "Scales" && index < Object.keys(scales).length) {
-    scaleName = Object.keys(scales)[index];
+  } else if (mode === "Scales") {
+    if (index < 12) root = index;
+    else if (index >= 16) scaleName = scaleChoices[index - 16];
     render();
   } else if (mode === "Patterns") {
     selectPattern(index);
   } else if (mode === "Expanded" && track < 4) {
-    void audition(track, noteAt(index, octave, scales[scaleName]));
+    void audition(track, noteAt(index, octave, scales[scaleName], root));
   } else if (stepModes.has(mode) && index < 16) {
     const stepIndex = index + stepPage * 16;
     const current = pattern();
@@ -584,7 +603,7 @@ function pressPad(index) {
     render();
   } else if (mode === "Note") {
     if (track < 4) {
-      void audition(track, noteAt(index - 16, octave, scales[scaleName]));
+      void audition(track, noteAt(index - 16, octave, scales[scaleName], root));
     } else if (index < 20) {
       changeTrack(index - 12);
       void audition(track, 0);
@@ -1071,7 +1090,7 @@ function render() {
   tracks.forEach((name, index) => setActive(name, index === track));
   const context =
     mode === "Scales"
-      ? scaleName
+      ? `${pitchNames[root]} · ${scaleName}`
       : mode === "Patterns"
         ? `Patterns ${pageLabel}`
         : stepModes.has(mode) && mode !== "Note"
@@ -1180,14 +1199,16 @@ function render() {
         `scene${selected ? " selected" : ""}`,
         { pressed: selected },
       );
-    } else if (mode === "Scales" && index < Object.keys(scales).length) {
-      const name = Object.keys(scales)[index];
+    } else if (mode === "Scales" && (index < 12 || index >= 16)) {
+      const isRoot = index < 12;
+      const name = isRoot ? pitchNames[index] : scaleChoices[index - 16];
+      const selected = isRoot ? root === index : scaleName === name;
       paintPad(
         index,
         name,
-        name,
-        `scene ${scaleName === name ? "selected" : ""}`,
-        { pressed: scaleName === name },
+        `${isRoot ? "Root" : "Scale"} · ${name}`,
+        `scene ${selected ? "selected" : ""}`,
+        { pressed: selected },
       );
     } else if (stepModes.has(mode) && index < 16) {
       const stepIndex = index + stepPage * 16;
@@ -1215,12 +1236,13 @@ function render() {
         mode === "Expanded" ? index : index - 16,
         octave,
         scales[scaleName],
+        root,
       );
       paintPad(
         index,
         noteName(note),
         `Play ${noteName(note)}`,
-        `note${note % 12 === 0 ? " root" : ""}`,
+        `note${note % 12 === root ? " root" : ""}`,
         { direct: true },
       );
     } else if (mode === "Note" && index < 20) {
@@ -1525,7 +1547,6 @@ sampleFile.addEventListener("change", async () => {
   if (!file || projectBusy) return;
   const slot = Number(sampleSlot.value);
   projectBusy = true;
-  touched = true;
   sampleStatus.textContent = "Importing sample…";
   try {
     const imported = await importSample(file);
@@ -1550,7 +1571,6 @@ for (let slot = 1; slot <= 64; slot++)
 let overwrite = null;
 let projectBusy = false;
 let recoveryTimer;
-let touched = false;
 let beforePractice;
 let arrangementExported = false;
 
@@ -1563,9 +1583,8 @@ const refreshLesson = mountLessons({
       return false;
     }
     beforePractice = snapshot();
-    touched = true;
     clearTimeout(recoveryTimer);
-    saveRecovery(beforePractice);
+    void saveRecovery();
     arrangementExported = false;
     const practice = demoProject(0, 0, true);
     practice.bpm = 112;
@@ -1639,6 +1658,7 @@ function snapshot() {
     bipolarFilter: true,
     octave,
     scaleName,
+    root,
     parts: parts.map((part) => ({ ...part, queued: null })),
     channels,
     effects,
@@ -1670,6 +1690,7 @@ function restoreProject(project) {
   firstScene = null;
   for (const key of Object.keys(effects)) effects[key] = state.effects[key];
   ({ bpm, volume, filter, octave, scaleName } = state);
+  root = state.root ?? 0;
   if (!state.bipolarFilter) filter /= 2;
   swing = state.swing ?? 50;
   swingField.value = swing;
@@ -1753,7 +1774,7 @@ document.querySelector("#load-slot").addEventListener("click", async () => {
     const project = await readProject(slotKey(slot));
     if (project) {
       restoreProject(project);
-      await writeProject("recovery", snapshot());
+      await saveRecovery();
     }
     projectStatus(project ? `Loaded slot ${slot}.` : `Slot ${slot} is empty.`);
   } catch {
@@ -1787,7 +1808,7 @@ document.querySelector("#restore").addEventListener("change", async (event) => {
   projectBusy = true;
   try {
     restoreProject(await readBackup(file));
-    await writeProject("recovery", snapshot());
+    await saveRecovery();
     projectStatus("Backup restored. Save it to keep a copy in this slot.");
   } catch {
     projectStatus("Could not restore that Groove backup.");
@@ -1796,33 +1817,105 @@ document.querySelector("#restore").addEventListener("change", async (event) => {
   }
 });
 
-function saveRecovery(project) {
-  writeProject("recovery", project).catch(() => {
-    projectMessage.textContent =
-      "Session recovery could not be saved. Download a backup.";
-  });
+const recoveryKey = `groove:recovery:${new URL(".", import.meta.url).pathname}`;
+let recoveryRevision = 0;
+
+function pendingRecovery(project) {
+  try {
+    const pending = JSON.parse(sessionStorage.getItem(recoveryKey));
+    if (
+      !pending ||
+      pending.recoveryRevision <= (project?.recoveryRevision ?? 0)
+    )
+      return project;
+    pending.players = pending.players.map(
+      ({ name, size, ...settings }, index) => {
+        const clip = project?.players?.[index]?.clip;
+        return {
+          ...settings,
+          clip:
+            clip && clip.name === name && clip.file.size === size ? clip : null,
+        };
+      },
+    );
+    return validProject(pending) ? pending : project;
+  } catch {
+    return project;
+  }
 }
 
-function recoverSoon() {
-  if (beforePractice) return;
-  touched = true;
+async function saveRecovery() {
   clearTimeout(recoveryTimer);
-  recoveryTimer = setTimeout(() => {
-    saveRecovery(snapshot());
-  }, 550);
+  recoveryTimer = undefined;
+  const project = beforePractice ?? snapshot();
+  recoveryRevision = Math.max(Date.now(), recoveryRevision + 1);
+  const state = { ...project, recoveryRevision };
+  let pending;
+  try {
+    pending = JSON.stringify({
+      ...state,
+      players: state.players.map(({ clip, ...settings }) => ({
+        ...settings,
+        name: clip?.name,
+        size: clip?.file.size,
+      })),
+    });
+    sessionStorage.setItem(recoveryKey, pending);
+  } catch {
+    pending = undefined;
+  }
+  try {
+    await writeProject("recovery", state);
+  } catch {
+    projectMessage.textContent =
+      "Session recovery could not be saved. Download a backup.";
+    return false;
+  }
+  try {
+    if (pending && sessionStorage.getItem(recoveryKey) === pending)
+      sessionStorage.removeItem(recoveryKey);
+  } catch {}
+  return true;
 }
-for (const event of ["click", "input", "keydown"]) {
-  document.querySelector("main").addEventListener(event, recoverSoon);
+
+function recoverSoon(event) {
+  if (beforePractice) return;
+  if (event?.type === "input") {
+    clearTimeout(recoveryTimer);
+    recoveryTimer = setTimeout(saveRecovery, 120);
+  } else {
+    void saveRecovery();
+  }
 }
-readProject("recovery")
+const main = document.querySelector("main");
+for (const event of ["click", "input", "change"]) {
+  main.addEventListener(event, recoverSoon);
+}
+function flushRecovery() {
+  if (recoveryTimer !== undefined) void saveRecovery();
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) flushRecovery();
+});
+window.addEventListener("pagehide", flushRecovery);
+const recoveryReady = readProject("recovery")
+  .then(pendingRecovery, (error) => {
+    const pending = pendingRecovery();
+    if (!pending) throw error;
+    return pending;
+  })
   .then((project) => {
-    if (project && !touched) {
+    if (project) {
+      recoveryRevision = project.recoveryRevision ?? 0;
       restoreProject(project);
       projectMessage.textContent = "Recovered the last session.";
     }
   })
   .catch(() => {
     projectMessage.textContent = "Local recovery is unavailable.";
+  })
+  .finally(() => {
+    main.inert = false;
   });
 
 const exportButton = document.querySelector("#render-wav");
@@ -1988,11 +2081,44 @@ function renderArrangement(state, sections, lengths, tail = 0) {
 
 if ("serviceWorker" in navigator) {
   const offlineStatus = document.querySelector("#offline-status");
+  const updateButton = document.querySelector("#apply-update");
   navigator.serviceWorker
     .register("./sw.js")
-    .then(() => navigator.serviceWorker.ready)
-    .then(() => {
+    .then(async (registration) => {
+      await navigator.serviceWorker.ready;
       offlineStatus.textContent = "Groove is ready to open offline.";
+      const offerUpdate = () => {
+        if (!registration.waiting || !navigator.serviceWorker.controller)
+          return;
+        offlineStatus.textContent = "A Groove update is ready.";
+        updateButton.hidden = false;
+      };
+      registration.addEventListener("updatefound", () =>
+        registration.installing?.addEventListener("statechange", offerUpdate),
+      );
+      offerUpdate();
+      updateButton.addEventListener("click", async () => {
+        updateButton.disabled = true;
+        await recoveryReady;
+        main.inert = true;
+        if (await saveRecovery()) {
+          const waiting = registration.waiting;
+          if (!waiting) {
+            location.reload();
+            return;
+          }
+          navigator.serviceWorker.addEventListener(
+            "controllerchange",
+            () => location.reload(),
+            { once: true },
+          );
+          waiting.postMessage("apply-update");
+        } else {
+          main.inert = false;
+          updateButton.disabled = false;
+          updateButton.focus();
+        }
+      });
     })
     .catch(() => {
       offlineStatus.textContent = "Offline setup could not complete.";

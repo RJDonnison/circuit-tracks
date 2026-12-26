@@ -31,6 +31,11 @@ for (const sample of first) {
 for (const [bank, name] of packNames.entries()) {
   const kit = makeKit(context, bank);
   assert.equal(kit.length, 64);
+  assert(
+    kit.every((buffer) =>
+      buffer.getChannelData(0).some((x) => Math.abs(x) > 0.05),
+    ),
+  );
   if (bank) assert.notDeepEqual(kit[0].getChannelData(0), first[0]);
   for (let index = 0; index < patchCount; index++) {
     const patch = makePatch(index, bank);
@@ -53,6 +58,17 @@ assert.equal(parts[4].patterns[0].steps[1].sample, null);
 assert.equal(parts[4].preset, 0);
 
 const project = demoProject(0, 0);
+const emptyPlayer = { level: 0.75, loop: false };
+assert(validProject({ ...project, players: [emptyPlayer, emptyPlayer] }));
+assert(
+  validProject({
+    ...project,
+    players: [emptyPlayer, { ...emptyPlayer, clip: null }],
+  }),
+);
+assert(validProject({ ...project, root: 11 }));
+assert(!validProject({ ...project, root: 12 }));
+assert(!validProject({ ...project, pack: packNames.length }));
 const imported = { name: "Transient.wav", pcm: "AID/fw==" };
 project.samples = [imported, null, null, null];
 project.parts[4].preset = sampleNames.length;

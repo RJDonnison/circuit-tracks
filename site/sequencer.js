@@ -75,10 +75,11 @@ export function newSession() {
   return parts;
 }
 
-export function noteAt(index, octave, intervals = scale) {
+export function noteAt(index, octave, intervals = scale, root = 0) {
   return (
     60 +
     octave * 12 +
+    root +
     Math.floor(index / intervals.length) * 12 +
     intervals[index % intervals.length]
   );
