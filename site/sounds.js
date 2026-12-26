@@ -68,807 +68,255 @@ export const packNames = [
   "Voltage",
   "Ember",
   "Tidal",
+  "Cassette",
 ];
 export const patchCount = 128;
 export const sampleCount = 64;
 
-const foundation = [
+// One name per preset. No word is used twice.
+const names = [
+  `Onyx Opal Quartz Amber Cobalt Ivory Jade Topaz
+    Garnet Zircon Agate Beryl Flint Mica Pearl Ruby
+    Slate Umber Ochre Indigo Violet Crimson Scarlet Azure
+    Cerulean Teal Saffron Sable Argent Copper Bronze Pewter
+    Halo Corona Zenith Nadir Solstice Equinox Aurora Nimbus
+    Cirrus Stratus Cumulus Zephyr Mistral Sirocco Monsoon Tempest
+    Vesper Matins Meridian Horizon Apogee Perigee Parallax Eclipse
+    Umbra Penumbra Lumen Candela Prism Spectra Mirage Oasis
+    Dune Mesa Canyon Summit Ridge Valley Fjord Glacier
+    Tundra Savanna Prairie Steppe Delta Basin Atlas Orion
+    Lyra Vega Rigel Altair Deneb Sirius Castor Pollux
+    Antares Mira Capella Procyon Spica Regulus Cassia Juniper
+    Laurel Myrtle Acacia Willow Aspen Alder Linden Rowan
+    Falcon Osprey Heron Ibis Kestrel Merlin Harrier Swift
+    Lark Wren Cipher Sigil Rune Totem Emblem Crest
+    Banner Beacon Lantern Compass Anthem Canto Sonnet Madrigal`,
+  `Piston Anvil Girder Rivet Bolt Crane Forklift Pallet
+    Conduit Turbine Dynamo Gasket Flange Sprocket Ratchet Winch
+    Pulley Lever Crank Axle Bearing Camshaft Manifold Exhaust
+    Furnace Boiler Smelter Foundry Ingot Alloy Chrome Nickel
+    Cinder Asphalt Gravel Mortar Rebar Scaffold Bunker Vault
+    Hangar Depot Silo Gantry Catwalk Shutter Grate Vent
+    Duct Sump Klaxon Siren Strobe Laser Fogger Subway
+    Viaduct Overpass Culvert Sewer Cellar Basement Loft Attic
+    Dock Wharf Freight Cargo Haulage Diesel Octane Kerosene
+    Solvent Acid Caustic Ferrite Magnet Solenoid Relay Breaker
+    Fuse Capacitor Diode Triode Ballast Jackhammer Chisel Mallet
+    Wrench Pliers Clamp Vise Lathe Grinder Welder Solder
+    Torch Sparkgap Arcweld Hazard Caution Bypass Override Shutdown
+    Lockout Payload Tonnage Voltmeter Ampere Kilowatt Megaton Pressure
+    Torque Impact Recoil Rumble Clatter Clang Thud Stomp
+    Pound Hammer Sledge Ramrod Bulldozer Dredger Derrick Rigging`,
+  `Cloud Mist Haze Fog Dew Frost Rime Snowfall
+    Sleet Drizzle Petrichor Rainshade Meadow Glade Grove Thicket
+    Hollow Dell Moor Heath Fen Marsh Bog Brook
+    Creek Rill Spring Pond Mere Tarn Lagoon Moss
+    Lichen Fern Clover Sorrel Yarrow Thistle Heather Lavender
+    Primrose Foxglove Bluebell Poppy Lotus Lily Iris Orchid
+    Magnolia Camellia Twilight Gloaming Daybreak Dawn Sunset Moonrise
+    Starfall Midnight Noon Evensong Lullaby Reverie Slumber Daydream
+    Trance Stillness Quietude Serenity Solace Repose Respite Idyll
+    Pastoral Nocturne Elegy Murmur Whisper Sigh Breath Exhale
+    Feather Down Gossamer Silk Velvet Satin Chiffon Muslin
+    Linen Cashmere Mohair Flannel Pillow Blanket Hammock Cradle
+    Porch Veranda Arbor Pergola Gazebo Orchard Vineyard Pasture
+    Hillock Knoll Upland Lowland Vale Glen Cove Inlet
+    Estuary Shallows Ripple Eddy Swirl Meander Wander Amble
+    Saunter Float Hover Glide Soar Waft Lilt Sway`,
+  `Pixel Vector Raster Sprite Voxel Shader Kernel Daemon
+    Socket Packet Buffer Cache Stack Heap Byte Nibble
+    Qubit Photon Proton Neutron Quark Lepton Boson Muon
+    Gluon Plasma Ion Anode Cathode Neon Argon Xenon
+    Krypton Radon Helium Lithium Cesium Iridium Osmium Pulsar
+    Quasar Nova Nebula Comet Meteor Bolide Asteroid Zodiac
+    Cosmos Warp Flux Surge Spike Jolt Zap Arc
+    Glitch Scanline Bitmap Modem Router Firewall Proxy Cursor
+    Macro Syntax Lambda Sigma Omega Alpha Gamma Theta
+    Kappa Epsilon Zeta Vertex Matrix Tensor Scalar Fractal
+    Modulus Integer Binary Ternary Hexcode Gigahertz Terabit Megapixel
+    Hologram Android Cyborg Mecha Drone Servo Actuator Sensor
+    Radar Sonar Lidar Uplink Downlink Satellite Orbiter Rover
+    Lander Booster Thruster Ignition Liftoff Reentry Starship Cockpit
+    Visor Exosuit Railgun Ionize Overclock Turbo Nitro Hyper
+    Ultra Mega Quantum Synapse Neuron Cortex Axon Dendrite`,
+  `Kindling Tinder Bonfire Campfire Hearth Chimney Coal Charcoal
+    Soot Ash Blaze Flare Flicker Glow Smoulder Sear
+    Scorch Toast Roast Braise Simmer Cedar Maple Walnut
+    Hickory Chestnut Hazel Mahogany Teak Ebony Rosewood Sandal
+    Redwood Sequoia Cypress Pinewood Birch Beech Elm Oak
+    Bamboo Rattan Wicker Cane Reed Twine Jute Hemp
+    Burlap Leather Suede Hide Antler Clay Kiln Terracota
+    Adobe Brick Loam Peat Sienna Russet Auburn Sorghum
+    Harvest Sheaf Barley Rye Wheat Malt Hops Cider
+    Mead Brandy Whiskey Bourbon Cognac Molasses Honey Nectar
+    Caramel Toffee Praline Cocoa Mocha Espresso Cinnamon Clove
+    Nutmeg Ginger Cardamom Paprika Cayenne Chipotle Pepper Cumin
+    Anise Fennel Sumac Tamarind Vanilla Almond Pecan Pumpkin
+    Quince Persimmon Apricot Fig Date Raisin Currant Damson
+    Mulberry Bramble Acorn Conker Gourd Squash Marigold Sunflower
+    Dahlia Aster Sepia Cinnabar Carnelian Jasper Sassafras Woodsmoke`,
+  `Tide Surf Swell Whitecap Riptide Undertow Backwash Spindrift
+    Foam Spray Brine Kelp Algae Coral Reef Atoll
+    Shoal Sandbar Trench Abyss Fathom Pelagic Benthic Mariner
+    Sailor Skipper Helm Rudder Keel Mast Spinnaker Jib
+    Anchor Buoy Harbor Marina Jetty Pier Quay Lighthouse
+    Foghorn Sextant Astrolabe Galleon Schooner Frigate Sloop Ketch
+    Yawl Skiff Canoe Kayak Raft Dory Trawler Nautilus
+    Ammonite Conch Whelk Cowrie Scallop Oyster Mussel Limpet
+    Barnacle Urchin Starfish Anemone Medusa Jellyfish Manta Marlin
+    Tarpon Barracuda Tuna Mackerel Herring Sardine Anchovy Salmon
+    Trout Grouper Snapper Wrasse Blenny Goby Seahorse Octopus
+    Squid Cuttle Krill Plankton Dolphin Porpoise Orca Beluga
+    Narwhal Walrus Otter Seal Manatee Dugong Turtle Albatross
+    Petrel Gannet Puffin Tern Gull Cormorant Pelican Skua
+    Neptune Triton Nereid Kraken Selkie Mermaid Atlantis Lemuria
+    Aquamarine Seafoam Abalone Driftwood Saltmarsh Maelstrom Vortex Lodestar`,
+  `Vinyl Crackle Hiss Wow Flutter Reel Spool Ferric
+    Groove Needle Stylus Platter Dubplate Acetate Shellac Sleeve
+    Bootleg Mixtape Rewind Sampler Chop Loop Dusty Grain
+    Warble Wobble Sag Bleed Smear Fade Lofi Downtempo
+    Headnod Backbeat Boombap Swung Laidback Lazy Drowsy Hazy
+    Foggy Smoky Noir Film Matinee Cinema Projector Flashback
+    Memory Nostalgia Polaroid Darkroom Negative Exposure Sepiatone Monochrome
+    Rainfall Puddle Gutter Alley Rooftop Stairwell Lobby Motel
+    Diner Jukebox Payphone Neonsign Lamppost Sidewalk Crosswalk Commute
+    Lastbus Nightshift Insomnia Smokering Ashtray Lowlight Backroom Speakeasy
+    Lounge Parlour Bedsit Kettle Teacup Coffee Raincoat Umbrella
+    Cardigan Corduroy Denim Paperback Postcard Letter Inkwell Typewriter
+    Cigar Gramophone Wireless Antenna Shortwave Longwave Deadair Interlude
+    Outro Downbeat Offbeat Halftime Undertone Lowend Murk Sludge
+    Molten Syrup Treacle Narcotic Spellbound Phantom Specter Wraith
+    Shadow Silhouette Afterimage Vertigo Deja Limbo Sleepwalk Moody`,
+].map((text) => text.split(/\s+/));
+
+// Each column of the preset pads is one kind of sound. A kind lists sixteen
+// oscillator pairs, so no two of its presets in a pack share a pair, and the
+// ranges its other settings are drawn from.
+const kinds = [
   {
-    name: "Coil Bass",
-    waveA: "triangle",
-    waveB: "sawtooth",
-    octave: -1,
-    mode: "mono",
-    values: { blend: 0.35, cutoff: 0.64, drive: 0.2, glide: 0.06 },
+    // Bass
+    pairs: "sine:triangle triangle:sawtooth sawtooth:square square:sine sine:sawtooth triangle:square hollow:sine reed:sine sawtooth:sawtooth square:square triangle:reed sine:hollow sawtooth:triangle square:triangle glass:sine reed:triangle",
+    octaves: [-1, 0, -1, -1],
+    modes: ["mono", "mono", "legato", "mono"],
+    ranges: { blend: [0.25, 0.6], cutoff: [0.34, 0.62], resonance: [0.08, 0.36], contour: [0.1, 0.6], decay: [0.18, 0.45], sustain: [0.45, 0.85], release: [0.08, 0.25], drive: [0.1, 0.5], detune: [0, 0.18], glide: [0, 0.18] },
   },
   {
-    name: "Opal Keys",
-    waveA: "sine",
-    waveB: "glass",
-    octave: 1,
-    values: { blend: 0.28, motion: 0.17, release: 0.36, sustain: 0.53 },
+    // Keys
+    pairs: "sine:glass triangle:sine hollow:triangle sine:chime reed:triangle glass:sine triangle:hollow sine:reed hollow:sine triangle:glass chime:sine square:triangle sine:square reed:sine glass:triangle hollow:glass",
+    octaves: [1, 0, 1, 0],
+    ranges: { blend: [0.18, 0.48], cutoff: [0.55, 0.82], decay: [0.3, 0.6], sustain: [0.25, 0.6], release: [0.25, 0.55], contour: [0, 0.3], detune: [0.03, 0.2], attack: [0, 0.08] },
   },
   {
-    name: "Soft Horizon",
-    waveA: "triangle",
-    waveB: "glass",
-    target: "amp",
-    values: {
-      blend: 0.46,
-      attack: 0.41,
-      release: 0.58,
-      detune: 0.37,
-      motion: 0.35,
-    },
+    // Pad
+    pairs: "sawtooth:sawtooth triangle:glass sawtooth:triangle glass:hollow reed:glass triangle:sawtooth hollow:chime sawtooth:reed glass:sawtooth triangle:triangle sine:sawtooth reed:hollow chime:triangle sawtooth:hollow glass:glass square:sawtooth",
+    octaves: [0, 1, 0, -1],
+    targets: ["filter", "amp", "filter", "pitch"],
+    lfo: [0.08, 0.38],
+    ranges: { blend: [0.35, 0.65], cutoff: [0.44, 0.7], resonance: [0.04, 0.2], attack: [0.45, 0.75], release: [0.6, 0.88], sustain: [0.75, 0.95], detune: [0.25, 0.6], motion: [0.08, 0.2] },
   },
   {
-    name: "Switch Lead",
-    waveA: "reed",
-    waveB: "square",
-    mode: "legato",
-    target: "pitch",
-    values: {
-      blend: 0.36,
-      cutoff: 0.76,
-      resonance: 0.27,
-      glide: 0.21,
-      motion: 0.18,
-      drive: 0.32,
-    },
+    // Pluck
+    pairs: "square:reed sawtooth:square triangle:chime square:glass sawtooth:sine hollow:reed square:sawtooth reed:square sawtooth:glass triangle:square square:hollow sawtooth:chime chime:square glass:reed hollow:sawtooth square:sine",
+    octaves: [0, 1, 0, 0],
+    filters: ["lowpass", "lowpass", "bandpass", "lowpass"],
+    ranges: { blend: [0.25, 0.65], cutoff: [0.45, 0.65], resonance: [0.08, 0.28], contour: [0.2, 0.65], decay: [0.14, 0.34], sustain: [0, 0.12], release: [0.12, 0.38], drive: [0, 0.25], detune: [0, 0.15] },
   },
   {
-    name: "Dust Bell",
-    waveA: "glass",
-    waveB: "sine",
-    octave: 1,
-    values: {
-      blend: 0.19,
-      decay: 0.24,
-      sustain: 0.07,
-      release: 0.43,
-      noise: 0.08,
-    },
+    // Lead
+    pairs: "sawtooth:square square:square sawtooth:sawtooth square:sawtooth reed:sawtooth triangle:square sawtooth:chime square:reed hollow:square sawtooth:hollow reed:square glass:sawtooth square:chime triangle:sawtooth sawtooth:glass reed:reed",
+    octaves: [0, 1, -1, 0],
+    modes: ["legato", "mono", "legato", "poly"],
+    targets: ["pitch", "filter", "pitch", "filter"],
+    lfo: [0.62, 0.8],
+    ranges: { blend: [0.3, 0.55], cutoff: [0.6, 0.82], resonance: [0.08, 0.3], release: [0.18, 0.4], sustain: [0.65, 0.9], detune: [0.08, 0.35], glide: [0.08, 0.3], drive: [0.1, 0.45], motion: [0.05, 0.16], contour: [0, 0.3] },
   },
   {
-    name: "Wire Pluck",
-    waveA: "square",
-    waveB: "reed",
-    filter: "bandpass",
-    values: {
-      blend: 0.68,
-      decay: 0.16,
-      sustain: 0.09,
-      cutoff: 0.32,
-      resonance: 0.19,
-      contour: 0.14,
-    },
+    // Bell
+    pairs: "chime:sine glass:sine chime:glass sine:chime glass:chime sine:glass chime:triangle triangle:chime glass:triangle chime:chime sine:sine triangle:glass chime:hollow hollow:chime glass:glass sine:triangle",
+    octaves: [2, 1, 2, 1],
+    ranges: { blend: [0.2, 0.5], cutoff: [0.75, 0.92], decay: [0.3, 0.6], sustain: [0, 0.1], release: [0.45, 0.8], detune: [0.02, 0.22] },
   },
   {
-    name: "Sub Floor",
-    waveA: "sine",
-    waveB: "triangle",
-    octave: -1,
-    mode: "mono",
-    values: { blend: 0.71, cutoff: 0.72, drive: 0.25, release: 0.14 },
+    // Organ
+    pairs: "sine:sine hollow:sine sine:hollow square:sine triangle:sine reed:hollow hollow:hollow sine:square triangle:hollow hollow:triangle sine:reed reed:sine square:hollow triangle:triangle glass:hollow sine:triangle",
+    octaves: [1, 0, -1, 1],
+    targets: ["amp", "pitch", "amp", "amp"],
+    lfo: [0.6, 0.76],
+    ranges: { blend: [0.3, 0.55], cutoff: [0.58, 0.8], sustain: [0.85, 0.95], release: [0.1, 0.3], motion: [0.06, 0.18], drive: [0, 0.3], detune: [0, 0.12], attack: [0, 0.12] },
   },
   {
-    name: "Air Current",
-    waveA: "reed",
-    waveB: "glass",
-    filter: "highpass",
-    target: "amp",
-    values: {
-      blend: 0.54,
-      cutoff: 0.4,
-      attack: 0.33,
-      noise: 0.24,
-      motion: 0.42,
-      release: 0.68,
-    },
+    // Strings
+    pairs: "sawtooth:sawtooth sawtooth:reed reed:sawtooth sawtooth:glass triangle:sawtooth sawtooth:triangle reed:reed sawtooth:square square:reed sawtooth:hollow glass:reed reed:glass triangle:reed sawtooth:chime reed:triangle hollow:sawtooth",
+    octaves: [0, 1, 0, -1],
+    targets: ["pitch", "filter", "pitch", "filter"],
+    lfo: [0.55, 0.72],
+    ranges: { blend: [0.4, 0.6], cutoff: [0.55, 0.74], attack: [0.3, 0.55], release: [0.42, 0.68], sustain: [0.8, 0.95], detune: [0.2, 0.45], motion: [0.03, 0.09] },
   },
 ];
 
-const banks = [
-  foundation,
-  [
-    {
-      name: "Pressure Bass",
-      waveA: "sawtooth",
-      waveB: "square",
-      octave: -1,
-      mode: "mono",
-      values: {
-        blend: 0.48,
-        cutoff: 0.36,
-        resonance: 0.42,
-        contour: 0.76,
-        decay: 0.22,
-        sustain: 0.31,
-        release: 0.15,
-        drive: 0.68,
-      },
-    },
-    {
-      name: "Concrete Stab",
-      waveA: "square",
-      waveB: "sawtooth",
-      filter: "bandpass",
-      values: {
-        blend: 0.42,
-        cutoff: 0.47,
-        resonance: 0.4,
-        contour: 0.38,
-        decay: 0.27,
-        sustain: 0.12,
-        release: 0.22,
-        drive: 0.55,
-      },
-    },
-    {
-      name: "Relay Pulse",
-      waveA: "square",
-      waveB: "reed",
-      target: "amp",
-      lfoRate: 0.78,
-      values: { blend: 0.22, cutoff: 0.5, motion: 0.41, release: 0.17 },
-    },
-    {
-      name: "Tunnel Siren",
-      waveA: "sawtooth",
-      waveB: "hollow",
-      mode: "legato",
-      lfoRate: 0.64,
-      values: {
-        cutoff: 0.3,
-        resonance: 0.58,
-        contour: 0.46,
-        motion: 0.37,
-        glide: 0.32,
-        drive: 0.49,
-      },
-    },
-    {
-      name: "Afterhours Sub",
-      waveA: "sine",
-      waveB: "square",
-      octave: -1,
-      mode: "mono",
-      values: { blend: 0.72, cutoff: 0.24, drive: 0.57, release: 0.11 },
-    },
-    {
-      name: "Gate Chord",
-      waveA: "reed",
-      waveB: "sawtooth",
-      target: "amp",
-      lfoRate: 0.84,
-      values: { blend: 0.57, cutoff: 0.56, motion: 0.42, drive: 0.33 },
-    },
-    {
-      name: "Steel Ping",
-      waveA: "square",
-      waveB: "chime",
-      octave: 1,
-      filter: "bandpass",
-      values: {
-        blend: 0.69,
-        cutoff: 0.53,
-        resonance: 0.51,
-        decay: 0.19,
-        sustain: 0.04,
-        release: 0.2,
-        drive: 0.35,
-      },
-    },
-    {
-      name: "Vent Noise",
-      waveA: "reed",
-      waveB: "sawtooth",
-      filter: "highpass",
-      lfoRate: 0.66,
-      values: {
-        blend: 0.46,
-        noise: 0.77,
-        cutoff: 0.5,
-        motion: 0.45,
-        drive: 0.27,
-      },
-    },
-  ],
-  [
-    {
-      name: "Cloud Bass",
-      waveA: "sine",
-      waveB: "triangle",
-      octave: -1,
-      mode: "legato",
-      target: "amp",
-      values: {
-        blend: 0.66,
-        cutoff: 0.36,
-        attack: 0.29,
-        release: 0.49,
-        glide: 0.37,
-        sustain: 0.84,
-        motion: 0.11,
-      },
-    },
-    {
-      name: "Slow Canopy",
-      waveA: "triangle",
-      waveB: "hollow",
-      target: "amp",
-      lfoRate: 0.22,
-      values: {
-        blend: 0.61,
-        attack: 0.82,
-        release: 0.92,
-        cutoff: 0.46,
-        detune: 0.54,
-        sustain: 0.94,
-        motion: 0.34,
-      },
-    },
-    {
-      name: "Felt Keys",
-      waveA: "triangle",
-      waveB: "sine",
-      octave: 1,
-      values: {
-        blend: 0.24,
-        cutoff: 0.39,
-        decay: 0.36,
-        sustain: 0.29,
-        release: 0.54,
-      },
-    },
-    {
-      name: "Soft Focus",
-      waveA: "hollow",
-      waveB: "triangle",
-      target: "pitch",
-      lfoRate: 0.32,
-      values: {
-        blend: 0.52,
-        attack: 0.52,
-        release: 0.73,
-        cutoff: 0.45,
-        motion: 0.29,
-      },
-    },
-    {
-      name: "Low Pillow",
-      waveA: "sine",
-      waveB: "triangle",
-      mode: "mono",
-      values: {
-        blend: 0.22,
-        attack: 0.46,
-        cutoff: 0.43,
-        decay: 0.56,
-        release: 0.58,
-      },
-    },
-    {
-      name: "Evening Tape",
-      waveA: "triangle",
-      waveB: "glass",
-      target: "pitch",
-      lfoRate: 0.45,
-      values: {
-        blend: 0.37,
-        cutoff: 0.39,
-        attack: 0.38,
-        release: 0.78,
-        detune: 0.28,
-        motion: 0.44,
-        noise: 0.05,
-      },
-    },
-    {
-      name: "Porch Mallet",
-      waveA: "sine",
-      waveB: "hollow",
-      octave: 1,
-      values: {
-        blend: 0.43,
-        cutoff: 0.49,
-        decay: 0.31,
-        sustain: 0.11,
-        release: 0.45,
-      },
-    },
-    {
-      name: "Mist Flute",
-      waveA: "sine",
-      waveB: "reed",
-      target: "pitch",
-      lfoRate: 0.75,
-      values: {
-        blend: 0.19,
-        cutoff: 0.53,
-        attack: 0.53,
-        noise: 0.12,
-        motion: 0.25,
-        release: 0.63,
-      },
-    },
-  ],
-  [
-    {
-      name: "Bitcrank Bass",
-      waveA: "square",
-      waveB: "chime",
-      octave: -1,
-      mode: "mono",
-      target: "pitch",
-      lfoRate: 0.93,
-      values: {
-        blend: 0.39,
-        cutoff: 0.77,
-        drive: 0.85,
-        motion: 0.49,
-        contour: 0.24,
-        release: 0.12,
-      },
-    },
-    {
-      name: "Arc Keys",
-      waveA: "chime",
-      waveB: "square",
-      octave: 1,
-      target: "amp",
-      lfoRate: 0.89,
-      values: {
-        blend: 0.37,
-        cutoff: 0.84,
-        drive: 0.44,
-        motion: 0.34,
-        decay: 0.39,
-        sustain: 0.57,
-        release: 0.26,
-      },
-    },
-    {
-      name: "Pixel Pluck",
-      waveA: "square",
-      waveB: "glass",
-      octave: 1,
-      values: {
-        blend: 0.51,
-        cutoff: 0.77,
-        decay: 0.17,
-        sustain: 0.05,
-        release: 0.12,
-        drive: 0.5,
-      },
-    },
-    {
-      name: "Spark Lead",
-      waveA: "square",
-      waveB: "sawtooth",
-      mode: "legato",
-      target: "pitch",
-      lfoRate: 0.86,
-      values: {
-        blend: 0.28,
-        cutoff: 0.78,
-        glide: 0.4,
-        motion: 0.59,
-        detune: 0.46,
-        drive: 0.63,
-      },
-    },
-    {
-      name: "Breaker Sub",
-      waveA: "reed",
-      waveB: "square",
-      octave: -2,
-      mode: "mono",
-      values: {
-        blend: 0.54,
-        cutoff: 0.61,
-        contour: 0.62,
-        decay: 0.3,
-        sustain: 0.51,
-        drive: 0.8,
-      },
-    },
-    {
-      name: "Neon Octave",
-      waveA: "chime",
-      waveB: "sawtooth",
-      octave: 1,
-      filter: "highpass",
-      values: {
-        blend: 0.57,
-        cutoff: 0.39,
-        detune: 0.38,
-        sustain: 0.66,
-        release: 0.35,
-        drive: 0.5,
-      },
-    },
-    {
-      name: "Chip Bell",
-      waveA: "chime",
-      waveB: "square",
-      octave: 2,
-      values: {
-        blend: 0.35,
-        cutoff: 0.87,
-        decay: 0.27,
-        sustain: 0.07,
-        release: 0.31,
-      },
-    },
-    {
-      name: "Static Arc",
-      waveA: "square",
-      waveB: "reed",
-      filter: "bandpass",
-      target: "amp",
-      lfoRate: 0.97,
-      values: {
-        blend: 0.46,
-        cutoff: 0.66,
-        motion: 0.73,
-        drive: 0.55,
-        noise: 0.32,
-      },
-    },
-  ],
-  [
-    {
-      name: "Thumb Bass",
-      waveA: "hollow",
-      waveB: "sine",
-      octave: -1,
-      mode: "mono",
-      values: {
-        blend: 0.53,
-        cutoff: 0.47,
-        contour: 0.17,
-        decay: 0.27,
-        sustain: 0.19,
-        release: 0.19,
-        noise: 0.08,
-      },
-    },
-    {
-      name: "Cedar Keys",
-      waveA: "hollow",
-      waveB: "triangle",
-      values: {
-        blend: 0.45,
-        cutoff: 0.54,
-        decay: 0.36,
-        sustain: 0.15,
-        release: 0.29,
-        contour: 0.36,
-        noise: 0.09,
-      },
-    },
-    {
-      name: "Reed Flute",
-      waveA: "sine",
-      waveB: "reed",
-      lfoRate: 0.72,
-      target: "pitch",
-      values: {
-        blend: 0.33,
-        cutoff: 0.57,
-        attack: 0.32,
-        release: 0.26,
-        noise: 0.19,
-        motion: 0.22,
-      },
-    },
-    {
-      name: "Cane Pluck",
-      waveA: "hollow",
-      waveB: "reed",
-      filter: "bandpass",
-      values: {
-        blend: 0.38,
-        cutoff: 0.38,
-        resonance: 0.37,
-        decay: 0.28,
-        sustain: 0.09,
-        noise: 0.14,
-      },
-    },
-    {
-      name: "Bark Bass",
-      waveA: "reed",
-      waveB: "hollow",
-      octave: -1,
-      mode: "mono",
-      values: {
-        blend: 0.66,
-        cutoff: 0.34,
-        decay: 0.37,
-        sustain: 0.18,
-        release: 0.24,
-        drive: 0.24,
-      },
-    },
-    {
-      name: "Wicker Organ",
-      waveA: "hollow",
-      waveB: "sine",
-      octave: 1,
-      target: "amp",
-      lfoRate: 0.61,
-      values: {
-        blend: 0.41,
-        cutoff: 0.59,
-        attack: 0.19,
-        motion: 0.35,
-        sustain: 0.89,
-        noise: 0.06,
-      },
-    },
-    {
-      name: "Dry Marimba",
-      waveA: "hollow",
-      waveB: "chime",
-      octave: 1,
-      values: {
-        blend: 0.18,
-        cutoff: 0.46,
-        decay: 0.23,
-        sustain: 0.04,
-        release: 0.19,
-        contour: 0.31,
-      },
-    },
-    {
-      name: "Paper Shiver",
-      waveA: "reed",
-      waveB: "hollow",
-      filter: "bandpass",
-      target: "amp",
-      lfoRate: 0.7,
-      values: {
-        blend: 0.52,
-        cutoff: 0.43,
-        attack: 0.41,
-        motion: 0.51,
-        release: 0.44,
-        noise: 0.32,
-      },
-    },
-  ],
-  [
-    {
-      name: "Undertow Bass",
-      waveA: "triangle",
-      waveB: "chime",
-      mode: "mono",
-      lfoRate: 0.58,
-      values: {
-        blend: 0.36,
-        cutoff: 0.22,
-        resonance: 0.36,
-        contour: 0.62,
-        release: 0.52,
-        sustain: 0.62,
-        motion: 0.31,
-      },
-    },
-    {
-      name: "Sea Glass",
-      waveA: "chime",
-      waveB: "glass",
-      octave: 1,
-      target: "amp",
-      lfoRate: 0.53,
-      values: {
-        blend: 0.62,
-        cutoff: 0.75,
-        detune: 0.31,
-        decay: 0.52,
-        sustain: 0.41,
-        release: 0.84,
-        motion: 0.33,
-      },
-    },
-    {
-      name: "Tidepool Bell",
-      waveA: "chime",
-      waveB: "sine",
-      octave: 2,
-      values: {
-        blend: 0.51,
-        cutoff: 0.88,
-        decay: 0.42,
-        sustain: 0.07,
-        release: 0.74,
-      },
-    },
-    {
-      name: "Moonwake Pad",
-      waveA: "glass",
-      waveB: "chime",
-      filter: "highpass",
-      target: "amp",
-      lfoRate: 0.46,
-      values: {
-        blend: 0.67,
-        cutoff: 0.32,
-        attack: 0.63,
-        release: 0.91,
-        detune: 0.68,
-        motion: 0.57,
-      },
-    },
-    {
-      name: "Bubble Bass",
-      waveA: "sine",
-      waveB: "chime",
-      octave: 1,
-      mode: "mono",
-      lfoRate: 0.71,
-      values: {
-        blend: 0.29,
-        cutoff: 0.3,
-        resonance: 0.21,
-        contour: 0.42,
-        decay: 0.33,
-        motion: 0.21,
-      },
-    },
-    {
-      name: "Coral Choir",
-      waveA: "glass",
-      waveB: "reed",
-      target: "amp",
-      lfoRate: 0.34,
-      values: {
-        blend: 0.44,
-        cutoff: 0.64,
-        attack: 0.56,
-        release: 0.81,
-        detune: 0.62,
-        motion: 0.53,
-      },
-    },
-    {
-      name: "Pearl Drop",
-      waveA: "chime",
-      waveB: "triangle",
-      octave: 1,
-      filter: "bandpass",
-      values: {
-        blend: 0.38,
-        cutoff: 0.55,
-        contour: 0.23,
-        decay: 0.29,
-        sustain: 0.21,
-        release: 0.68,
-      },
-    },
-    {
-      name: "Surface Ripples",
-      waveA: "glass",
-      waveB: "chime",
-      octave: 1,
-      target: "pitch",
-      lfoRate: 0.52,
-      values: {
-        blend: 0.49,
-        cutoff: 0.72,
-        attack: 0.27,
-        release: 0.64,
-        motion: 0.4,
-        detune: 0.56,
-      },
-    },
-  ],
+// How each pack leans: brightness, grit, and how slow and long its sounds are.
+const flavours = [
+  { cutoff: 0, drive: 0, attack: 1, release: 1, detune: 1 },
+  { cutoff: -0.04, drive: 0.22, attack: 0.6, release: 0.75, detune: 0.9 },
+  { cutoff: -0.08, drive: -0.1, attack: 1.3, release: 1.18, detune: 1.15 },
+  { cutoff: 0.07, drive: 0.15, attack: 0.7, release: 0.85, detune: 1.25 },
+  { cutoff: -0.06, drive: 0.06, attack: 0.9, release: 0.9, detune: 0.7 },
+  { cutoff: 0.03, drive: -0.05, attack: 1.15, release: 1.12, detune: 1.35 },
+  { cutoff: -0.17, drive: 0.12, attack: 1, release: 1.05, detune: 1.2 },
 ];
 
-const textures = [
-  "Pure",
-  "Dusk",
-  "Bright",
-  "Wide",
-  "Warm",
-  "Hollow",
-  "Glide",
-  "Glass",
-  "Slow",
-  "Short",
-  "Worn",
-  "Sharp",
-  "Pulse",
-  "Soft",
-  "Deep",
-  "Shimmer",
-];
+// The Cassette pack adds tape hiss and a slow wobble in pitch.
+const tapePack = 6;
+
+const clamp = (value) => Math.max(0, Math.min(1, value));
 
 export function patchName(index, pack = 0) {
-  const presets = banks[pack];
-  const { name } = presets[index % presets.length];
-  const texture = Math.floor(index / presets.length);
-  return texture ? `${name} · ${textures[texture]}` : name;
-}
-
-function legacyPatch(index, pack) {
-  const { values, ...preset } = foundation[index % foundation.length];
-  const variation = Math.floor(index / foundation.length);
-  const shaped = variation || pack;
-  const weight = (offset) =>
-    ((variation * (2 * offset + 1) + pack * 7 + offset) % 17) / 16;
-  const profiles = [
-    { attack: 0.08, release: 0.36, drive: 0.19, cutoff: 0.74 },
-    { attack: 0.015, release: 0.23, drive: 0.3, cutoff: 0.61 },
-    { attack: 0.29, release: 0.59, drive: 0.045, cutoff: 0.72 },
-    { attack: 0.025, release: 0.29, drive: 0.48, cutoff: 0.78 },
-    { attack: 0.02, release: 0.22, drive: 0.24, cutoff: 0.57 },
-    { attack: 0.12, release: 0.54, drive: 0.08, cutoff: 0.81 },
-  ];
-  const profile = profiles[pack];
-  return {
-    mode: "poly",
-    filter: "lowpass",
-    target: "filter",
-    octave: 0,
-    lfoRate: 0.27,
-    ...preset,
-    ...(pack >= 4
-      ? {
-          waveB: pack === 4 ? "hollow" : "chime",
-          lfoRate: pack === 4 ? 0.18 : 0.35,
-        }
-      : {}),
-    name: shaped ? `${preset.name} · ${textures[variation]}` : preset.name,
-    values: {
-      ...base,
-      ...values,
-      ...(shaped
-        ? {
-            blend: 0.14 + 0.61 * weight(2),
-            cutoff: profile.cutoff + (weight(1) - 0.5) * 0.27,
-            attack: profile.attack * (0.35 + weight(4) * 1.25),
-            release: profile.release * (0.45 + weight(5) * 0.9),
-            detune: weight(3) * (pack === 2 ? 0.45 : 0.19),
-            drive: profile.drive * (0.5 + weight(6) * 0.8),
-            motion: 0.09 + 0.42 * weight(7),
-            contour: 0.12 + 0.5 * weight(8),
-          }
-        : {}),
-    },
-    macros: factoryMacros.map(([key]) => key),
-  };
+  return names[pack][index];
 }
 
 export function makePatch(index, pack = 0) {
-  if (pack === 0) return legacyPatch(index, pack);
-
-  const presets = banks[pack];
-  const { values, ...preset } = presets[index % presets.length];
-  const variation = Math.floor(index / presets.length);
-  const params = { ...base, ...values };
-  if (variation) {
-    const shape = (key, amount, phase) => {
-      const offset = ((variation * phase) % 31) / 30 - 0.5;
-      params[key] = Math.max(0, Math.min(1, params[key] + offset * amount));
-    };
-    shape("blend", 0.36, 7);
-    shape("cutoff", 0.36, 11);
-    shape("detune", 0.42, 5);
-    shape("attack", 0.23, 17);
-    shape("release", 0.38, 13);
+  const kind = kinds[index % kinds.length];
+  const number = Math.floor(index / kinds.length);
+  const pick = (list) => list?.[(number + pack) % list.length];
+  const [waveA, waveB] = kind.pairs.split(" ")[(number + pack * 5) % 16].split(":");
+  // Irrational strides spread the sixteen presets evenly across each range.
+  const spread = ([low, high], key) => {
+    const at = (number + 1) * Math.sqrt(key) + pack * Math.sqrt(key + 1);
+    return low + (high - low) * (at % 1);
+  };
+  const values = { ...base };
+  const primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31];
+  Object.entries(kind.ranges).forEach(([key, range], position) => {
+    values[key] = spread(range, primes[position]);
+  });
+  const flavour = flavours[pack];
+  values.cutoff = clamp(values.cutoff + flavour.cutoff);
+  values.drive = clamp(values.drive + flavour.drive);
+  for (const key of ["attack", "release", "detune"])
+    values[key] = clamp(values[key] * flavour[key]);
+  const filter = pick(kind.filters) ?? "lowpass";
+  // A bandpass set high above the note leaves almost nothing to hear.
+  if (filter === "bandpass") values.cutoff *= 0.62;
+  const tape = pack === tapePack;
+  if (tape) {
+    values.noise = spread([0.025, 0.11], 41);
+    values.motion = spread([0.07, 0.16], 43);
   }
+  for (const key of Object.keys(values))
+    values[key] = Math.round(values[key] * 1000) / 1000;
   return {
-    mode: "poly",
-    filter: "lowpass",
-    target: "filter",
-    octave: 0,
-    lfoRate: 0.27,
-    ...preset,
     name: patchName(index, pack),
-    values: params,
+    waveA,
+    waveB,
+    octave: pick(kind.octaves),
+    mode: pick(kind.modes) ?? "poly",
+    filter,
+    target: tape ? "pitch" : (pick(kind.targets) ?? "filter"),
+    lfoRate:
+      tape || kind.lfo
+        ? Math.round(spread(tape ? [0.18, 0.42] : kind.lfo, 37) * 1000) / 1000
+        : 0.27,
+    values,
     macros: factoryMacros.map(([key]) => key),
   };
 }
@@ -887,7 +335,7 @@ export function hasFactoryPatch(part, pack) {
 
   return (
     matches(makePatch(part.preset, pack)) ||
-    packNames.some((_, bank) => matches(legacyPatch(part.preset, bank)))
+    packNames.some((_, bank) => matches(makePatch(part.preset, bank)))
   );
 }
 

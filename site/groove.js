@@ -150,7 +150,8 @@ const modes = {
   Microstep:
     "Pick a step above. Set its offsets on the third row. Pad 24 ties, pad 32 holds 16 steps.",
   Probability: "Pick a step above, then set its chance of playing.",
-  Preset: "Choose a sound. ▼ ▲ show more sounds in this pack.",
+  Preset:
+    "Choose a sound. Columns are bass, keys, pad, pluck, lead, bell, organ and strings. ▼ ▲ show more.",
   "Sample Flip":
     "Pick a step above and assign a sample below. ▼ ▲ show more samples.",
   Projects: "Press a saved slot to load it. Save stores to the white slot.",
@@ -584,7 +585,11 @@ function chooseMode(next) {
   soundPage = 0;
   if (next === "Projects") void refreshSlots();
   render();
-  report(modes[mode]);
+  report(
+    mode === "Preset" && track >= 4
+      ? "Choose a sample. ▼ ▲ show more."
+      : modes[mode],
+  );
 }
 
 function changeTrack(index) {
@@ -1866,7 +1871,7 @@ function render() {
         index,
         packNames[index],
         `Pack · ${packNames[index]}`,
-        `scene${pack === index ? " selected" : ""}`,
+        `scene pack${pack === index ? " selected" : ""}`,
         { pressed: pack === index },
       );
     } else if (stepModes.has(mode) && index < 16) {

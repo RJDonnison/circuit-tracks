@@ -151,3 +151,30 @@ assert.deepEqual(
 );
 project.samples[0] = { ...imported, pcm: "AIAH" };
 assert(!validProject(project));
+
+// Every synth preset has its own name and its own sound.
+const presetNames = new Set();
+const presetSounds = new Set();
+for (const bank of packNames.keys()) {
+  for (let index = 0; index < patchCount; index++) {
+    const { name, macros, ...sound } = makePatch(index, bank);
+    assert(/^[A-Z][a-z]+$/.test(name), name);
+    presetNames.add(name.toLowerCase());
+    presetSounds.add(JSON.stringify(sound));
+  }
+}
+assert.equal(presetNames.size, packNames.length * patchCount);
+assert.equal(presetSounds.size, packNames.length * patchCount);
+
+// The Cassette pack has hiss and wobble, and its demos are slow and swung.
+const cassette = packNames.indexOf("Cassette");
+for (let index = 0; index < patchCount; index++) {
+  const { target, values } = makePatch(index, cassette);
+  assert.equal(target, "pitch");
+  assert(values.noise > 0 && values.motion > 0);
+}
+for (const demo of demoNames.keys()) {
+  const { bpm, swing } = demoProject(cassette, demo);
+  assert(bpm < 90);
+  assert.equal(swing, 62);
+}
