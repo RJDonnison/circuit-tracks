@@ -26,7 +26,9 @@ export function demoProject(pack, demo, loop = false) {
   const parts = newSession();
   const channels = Array.from({ length: 10 }, defaultChannel);
   const root = 42 + ((demo * 5 + pack * 2) % 12);
-  const bpm = [113, 126, 83, 148, 96, 108][pack] + demo;
+  const bpm = [113, 126, 83, 148, 96, 108, 72][pack] + demo;
+  // Cassette demos are slow, swung breakbeats for lo-fi and trip hop.
+  const tape = packNames[pack] === "Cassette";
   for (const [track, part] of parts.entries()) {
     part.preset =
       track < 4
@@ -69,14 +71,24 @@ export function demoProject(pack, demo, loop = false) {
       if (track === 3)
         [6, 14].forEach((step, i) => place(step, [base + 19 + i * 3], 0.45));
       if (track === 4)
-        (pack === 1 ? [0, 4, 8, 12] : kicks).forEach((step) =>
+        (tape
+          ? [0, demo % 2 ? 3 : 7, 10, ...(demo % 4 > 1 ? [11] : [])]
+          : pack === 1
+            ? [0, 4, 8, 12]
+            : kicks
+        ).forEach((step) =>
           place(step, [0], step % 4 ? 0.74 : 0.9),
         );
       if (track === 5)
         (pack === 2 ? [8] : [4, 12]).forEach((step) => place(step, [0], 0.75));
       if (track === 6)
-        [2, 6, 10, 14].forEach((step) =>
-          place(step, [0], step === 14 ? 0.45 : 0.7),
+        (tape ? [0, 2, 4, 6, 8, 10, 12, 14, 15] : [2, 6, 10, 14]).forEach(
+          (step) =>
+            place(
+              step,
+              [0],
+              tape ? (step % 4 ? 0.38 : 0.6) : step === 14 ? 0.45 : 0.7,
+            ),
         );
       if (track === 7)
         [3 + (demo % 3), 9, 15].forEach((step) => place(step, [0], 0.38));
@@ -97,6 +109,7 @@ export function demoProject(pack, demo, loop = false) {
     version: 1,
     pack,
     bpm,
+    ...(tape ? { swing: 62 } : {}),
     volume: 0.7,
     filter: 0.5,
     bipolarFilter: true,

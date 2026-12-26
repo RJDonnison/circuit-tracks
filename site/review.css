@@ -449,3 +449,4 @@ html:has(.session-bar [data-state]:not([data-state="idle"])) { scroll-padding-to
 .pad.note.in-step { color: #2b1214; background: #f0a5a9; }
 .pad.hit.flipped { background: #f0b6d8; }
 .pad { -webkit-touch-callout: none; user-select: none; }
+.pad.pack { font-size: clamp(.4rem, 1.15cqw, .72rem); overflow-wrap: normal; }
