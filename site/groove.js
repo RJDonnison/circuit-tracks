@@ -128,16 +128,16 @@ const colors = [
   "#8cdae0",
 ];
 const modes = {
-  Note: "Steps above, notes or samples below. Hold or right-click a step to edit it.",
+  Note: "Steps above, notes or samples below. Use Hold pad to keep a step or sample selected while editing.",
   Mixer:
-    "Top row mutes, knobs set level or pan (▼ ▲). Lower rows are scenes. Hold one and press another to chain.",
+    "Top row mutes. Use ▼ for levels (0–127) or ▲ for pan. Drag a dial, or click its top or bottom to adjust.",
   FX: "Choose a delay or reverb. The knobs then set each track's send to it.",
   Sidechain:
     "Top pads 5–8 pick the trigger drum. Lower rows set each track's amount. ▼ ▲ switch Synth and MIDI.",
   Scales: "Choose a root on the upper keys and a scale on the lower pads.",
   Expanded: "Notes or drum pads only. Press Note again to return.",
   Patterns:
-    "Select a pattern. Hold or right-click one and press another to chain. Shift switches at once.",
+    "Use Chain patterns to pick two pads in the same track. ▼ ▲ switch banks. Shift switches patterns at once.",
   "Pattern settings":
     "Press a step to set the end, Shift + step for the start. Then rate and direction.",
   Velocity: "Pick a step above, then set its velocity.",
@@ -223,6 +223,7 @@ let copying = false;
 let clearing = false;
 let held = null;
 let pending = null;
+let pickHeldPad = false;
 let copySource = null;
 let samplePage = 0;
 let sidePage = 0;
@@ -270,6 +271,9 @@ let sceneChain = [];
 let choosingScenes = false;
 let firstScene = null;
 const chainButton = document.querySelector("#chain-scenes");
+const holdButton = document.querySelector("#hold-pad");
+const latchShiftButton = document.querySelector("#latch-shift");
+const cancelSaveButton = document.querySelector("#cancel-save");
 
 chainButton.addEventListener("click", () => {
   choosingScenes = !choosingScenes;
@@ -281,6 +285,23 @@ chainButton.addEventListener("click", () => {
   );
   render();
 });
+
+holdButton.addEventListener("click", () => {
+  if (pickHeldPad || held) {
+    release();
+    report(modes[mode]);
+    return;
+  }
+  pickHeldPad = true;
+  render();
+  report(
+    mode === "Patterns"
+      ? "Choose one end of the pattern chain."
+      : "Choose a step or sample to hold.",
+  );
+});
+latchShiftButton.addEventListener("click", toggleShiftLatch);
+cancelSaveButton.addEventListener("click", cancelSave);
 
 function applyMix() {
   if (!audio) return;
@@ -683,9 +704,14 @@ function selectPattern(index) {
   const target = index % 8;
   const slot = patternPage * 4 + Math.floor(index / 8);
   const part = parts[target];
+  if (held?.kind === "pattern" && held.latched && held.track !== target) {
+    report("Choose the other end in the same track column.");
+    return;
+  }
   if (held?.kind === "pattern" && held.track === target && held.slot !== slot) {
     chainPatterns(target, held.slot, slot);
-    held.used = true;
+    if (held.latched) dropHold();
+    else held.used = true;
     render();
     return;
   }
@@ -872,6 +898,11 @@ function selectedNote(step) {
 }
 
 function pressPad(index) {
+  if (pickHeldPad) {
+    const target = holdTarget(index);
+    if (target) hold({ ...target, latched: true });
+    return;
+  }
   const part = parts[track];
   if (mode === "Preset") {
     const choice = soundPage * 32 + index;
@@ -1004,6 +1035,7 @@ function holdTarget(index) {
 function hold(target) {
   held = target;
   pending = null;
+  pickHeldPad = false;
   if (target.kind === "step") {
     selectedStep = target.step;
     const step = pattern().steps[selectedStep];
@@ -1016,6 +1048,10 @@ function hold(target) {
         );
   }
   render();
+  if (target.kind === "pattern" && target.latched)
+    report(
+      `${tracks[target.track]} pattern ${target.slot + 1} held. Choose the other end in the same column.`,
+    );
 }
 
 function commitPending() {
@@ -1029,10 +1065,11 @@ function dropHold() {
   if (pending) clearTimeout(pending.timer);
   if (held && !held.latched) pads[held.index].dataset.skip = "yes";
   held = pending = null;
+  pickHeldPad = false;
 }
 
 function release() {
-  if (!held && !pending) return;
+  if (!held && !pending && !pickHeldPad) return;
   dropHold();
   render();
 }
@@ -1139,7 +1176,11 @@ for (const [index, label] of [
     const step = Number(input.step);
     input.valueAsNumber =
       Math.round(Math.max(0, Math.min(1, next)) / step) * step;
-    movement = drag ? next - drag.value : undefined;
+    movement = drag?.moved
+      ? next - drag.value
+      : clearing
+        ? (clearTravel.get(index) ?? 0) + next - Number(previous)
+        : undefined;
     if (input.value !== previous || (clearing && movement))
       input.dispatchEvent(new Event("input", { bubbles: true }));
     movement = undefined;
@@ -1202,11 +1243,14 @@ for (const [index, label] of [
     { passive: false },
   );
   const caption = document.createElement("span");
+  const readout = document.createElement("span");
+  readout.className = "dial-value";
+  readout.setAttribute("aria-hidden", "true");
   const led = document.createElement("i");
   led.className = "dial-led";
   led.setAttribute("aria-hidden", "true");
   caption.textContent = label;
-  encoder.append(dial, input, led, caption);
+  encoder.append(dial, input, led, caption, readout);
   input.addEventListener("input", () => {
     if (input.disabled) return;
     const binding = knob(index);
@@ -1229,7 +1273,7 @@ for (const [index, label] of [
     renderMixPanel();
   });
   document.querySelector(".encoders").append(encoder);
-  encoders.push({ dial, input, led, caption });
+  encoders.push({ dial, input, led, caption, readout });
 }
 
 // What a knob does depends on the open view.
@@ -1293,6 +1337,8 @@ function knob(index) {
       level: "Level",
     };
     const automation = `${number}:${key}`;
+    const level = Math.round(channel.level * 127);
+    const pan = Math.round(channel.pan * 100);
     return {
       label: `${shortTrack(number)} ${suffix[key]}`,
       color:
@@ -1313,7 +1359,14 @@ function knob(index) {
       value: key === "pan" ? (channel.pan + 1) / 2 : channel[key],
       ...(key === "level" && {
         step: 1 / 127,
-        text: `${Math.round(channel.level * 127)} / 127`,
+        text: `${level} / 127`,
+        readout: level,
+      }),
+      ...(key === "pan" && {
+        text: pan
+          ? `${Math.abs(pan)}% ${pan < 0 ? "left" : "right"}`
+          : "Centre",
+        readout: pan ? `${pan < 0 ? "L" : "R"}${Math.abs(pan)}` : "C",
       }),
       reset: key === "pan",
       clear: (clockwise) => {
@@ -1393,12 +1446,14 @@ function clearPatternAutomation(index, key, kind) {
 }
 
 function renderKnob(index) {
-  const { dial, input, led, caption } = encoders[index];
+  const { dial, input, led, caption, readout } = encoders[index];
   const binding = knob(index);
   input.disabled = Boolean(binding.disabled);
   input.step = binding.step ?? 0.01;
   input.value = binding.value;
   caption.textContent = binding.label;
+  readout.hidden = binding.readout === undefined;
+  readout.textContent = binding.readout ?? "";
   if (index === 9) describeFilter(input);
   else if (binding.text) input.setAttribute("aria-valuetext", binding.text);
   else if (!tempoField.hidden && index > 0 && index < 3)
@@ -1412,6 +1467,7 @@ function renderKnob(index) {
   const color =
     index === 9 && filter !== 0.5 ? "#b6daf8" : (binding.color ?? "#f4f3e9");
   led.style.setProperty("--led", color);
+  dial.style.setProperty("--led", color);
   led.style.setProperty(
     "--light",
     binding.disabled ? 0.08 : 0.23 + intensity * 0.77,
@@ -1425,8 +1481,14 @@ function arrow(direction) {
   if (mode === "Note" && track >= 4)
     samplePage = wrap(samplePage, samplePageCount());
   else if (soundPageSize()) soundPage = wrap(soundPage, soundPageCount());
-  else if (mode === "Mixer") mixPan = direction > 0;
-  else if (mode === "Sidechain") sidePage = direction > 0 ? 1 : 0;
+  else if (mode === "Mixer") {
+    mixPan = direction > 0;
+    report(
+      mixPan
+        ? "Channel pan: C is centre, L is left, R is right. Use ▼ for levels."
+        : modes.Mixer,
+    );
+  } else if (mode === "Sidechain") sidePage = direction > 0 ? 1 : 0;
   else if (mode === "Patterns") patternPage = direction > 0 ? 1 : 0;
   else if (mode === "Projects") projectPage = direction > 0 ? 1 : 0;
   else octave = Math.max(-3, Math.min(2, octave + direction));
@@ -1566,17 +1628,22 @@ control(utility, "Shift", "Shift", () => {
     return;
   }
   if (!stickyShiftEnabled) {
-    report("Hold Shift or enable Sticky Shift in Setup.");
+    report("Hold Shift, or use Latch Shift below the board.");
     return;
   }
+  toggleShiftLatch();
+}).setAttribute("aria-keyshortcuts", "Shift");
+
+function toggleShiftLatch() {
   stickyShift = !stickyShift;
   updateShift();
+  render();
   report(
     shifted
       ? "Shift on. Secondary panel functions are available."
       : "Shift off.",
   );
-}).setAttribute("aria-keyshortcuts", "Shift");
+}
 
 function updateShift() {
   const next = stickyShift || heldShift || shiftKeys.size > 0;
@@ -1820,8 +1887,10 @@ for (let index = 0; index < 32; index++) {
   });
   pad.addEventListener("click", (event) => {
     if (pad.dataset.skip) delete pad.dataset.skip;
-    else if (held?.latched && sameTarget(held, holdTarget(index))) release();
-    else if (!pad.dataset.direct || event.detail === 0) pressPad(index);
+    else if (held?.latched && sameTarget(held, holdTarget(index))) {
+      release();
+      report(modes[mode]);
+    } else if (!pad.dataset.direct || event.detail === 0) pressPad(index);
   });
   pad.addEventListener("pointerdown", (event) => {
     delete pad.dataset.skip;
@@ -1834,6 +1903,7 @@ for (let index = 0; index < 32; index++) {
       pad.click();
       return;
     }
+    if (pickHeldPad) return;
     const target = holdTarget(index);
     if (!target) return;
     if (held) {
@@ -1937,11 +2007,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Tab") pointerKey = null;
   if (event.key === "Escape") {
     release();
-    if (pendingSave && !projectBusy) {
-      pendingSave = null;
-      render();
-      projectStatus("Save cancelled.");
-    }
+    cancelSave();
   }
   if (
     event.key === "Shift" &&
@@ -2066,6 +2132,16 @@ function render() {
   const playing = Boolean(transport?.timer);
   chainButton.hidden = mode !== "Mixer";
   chainButton.setAttribute("aria-pressed", choosingScenes);
+  holdButton.hidden = mode !== "Patterns" && !stepModes.has(mode);
+  holdButton.disabled = clearing || copying;
+  holdButton.textContent = mode === "Patterns" ? "Chain patterns" : "Hold pad";
+  holdButton.setAttribute(
+    "aria-pressed",
+    pickHeldPad || Boolean(held?.latched),
+  );
+  latchShiftButton.hidden = mode === "Setup" || stickyShiftEnabled;
+  latchShiftButton.setAttribute("aria-pressed", stickyShift);
+  cancelSaveButton.hidden = !pendingSave;
   syncToolButtons();
   setActive("Projects", mode === "Projects" || mode === "Packs");
   setActive("Note", mode === "Note" || mode === "Expanded");
@@ -2129,9 +2205,11 @@ function render() {
       ? `${pitchNames[root]} · ${scaleName}`
       : mode === "Patterns"
         ? `Patterns ${pageLabel}`
-        : stepModes.has(mode) && mode !== "Note"
-          ? `${mode} ${selectedStep + 1}`
-          : mode;
+        : mode === "Mixer"
+          ? `Mixer ${mixPan ? "Pan" : "Levels"}`
+          : stepModes.has(mode) && mode !== "Note"
+            ? `${mode} ${selectedStep + 1}`
+            : mode;
   document.querySelector("#readout-view").textContent =
     `${tracks[track]} / ${context} · P${slots[track] + 1}`;
   encoders.forEach((_, index) => renderKnob(index));
@@ -2836,6 +2914,14 @@ function slotKey(slot) {
   return pack === 0 ? `slot-${slot}` : `pack-${pack}-slot-${slot}`;
 }
 
+function cancelSave() {
+  if (!pendingSave || projectBusy) return;
+  pendingSave = null;
+  if (document.activeElement === cancelSaveButton) controls.get("Save").focus();
+  render();
+  projectStatus("Save cancelled.");
+}
+
 async function saveSlot() {
   if (projectBusy) return;
   const slot = projectSlot.value;
@@ -3203,7 +3289,7 @@ if ("serviceWorker" in navigator) {
       );
       offerUpdate();
       updateButton.addEventListener("click", async () => {
-        if (captureBlocksChange(projectStatus)) return;
+        if (captureBlocksChange(report)) return;
         updateButton.disabled = true;
         await recoveryReady;
         main.inert = true;
@@ -3223,6 +3309,7 @@ if ("serviceWorker" in navigator) {
           main.inert = false;
           updateButton.disabled = false;
           updateButton.focus();
+          report("Could not save the current session. Try updating again.");
         }
       });
     })
