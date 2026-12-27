@@ -65,6 +65,25 @@ export default {
 - **Song rules:** the same checks, with choices left open (for example, at least
   four hat hits anywhere).
 
+## Song lessons and app limits
+
+| Limit today | Effect on lessons |
+| --- | --- |
+| A scene chain is a run of neighbouring scene pads, each played once | A repeated section is saved to two pads; 16 pads hold the whole song |
+| A pattern chain is a run of neighbouring pattern slots, eight per track | Give slots a set layout, with fills at the end of a run |
+| A pattern is at most 32 steps (two bars at 1/16) | An 8-bar section chains four patterns; a 16-bar section uses two scenes |
+| Dial and mixer automation is stored in patterns; the master filter is not | Teach sweeps on synth dials. A master filter move is for live play only |
+| WAV export stops at 3 minutes | Song checks use the same ceiling |
+| Record WAV stops at 2 minutes | A full live performance cannot be recorded |
+
+**App change needed:** raise the Record WAV limit to at least 4 minutes, and
+check memory use on a tablet first.
+
+Section checks are pure functions over scenes and patterns, for example "the
+break plays fewer tracks than the drop". Song length comes from `sceneDuration`.
+Save progress after each part. Demos for later parts start from a prepared song,
+so a video does not have to build everything again.
+
 ## Keeping the learner's song safe
 
 This is the riskiest part. The app saves on every click, and `saveRecovery`
@@ -73,8 +92,9 @@ writes a recovery copy even when no project slot is selected.
 1. Flush any pending save, then keep a snapshot and the current slot.
 2. Set a practice flag **inside** `saveRecovery` so it writes to a separate
    practice record. `pagehide` and `visibilitychange` go through the same gate.
-3. Disable Save, Projects, Share and backup restore during practice.
-4. On exit or reload, restore the learner's project and slot before clearing
+3. Leave the tab's remembered project selection (`sessionStorage`) unchanged.
+4. Disable Save, Projects, Share and backup restore during practice.
+5. On exit or reload, restore the learner's project and slot before clearing
    the flag.
 
 Test: start practice, edit, reload, exit, and compare the original project byte
@@ -188,7 +208,9 @@ from the cached file.
 | 3 | Video generator, effects, captions and workflow step | CI builds lesson 1 within the drift limit |
 | 4 | Lesson list, watch and practice screens, progress, offline download | Keyboard, touch and offline checked |
 | 5 | "Home note" melody lesson | Accepts more than one valid line |
-| 6 | House song in parts, with saving between parts | A beginner can finish it |
+| 6 | Variation lessons and section checks | Each passes with more than one answer |
+| 7 | Longer Record WAV limit | A 3-minute take downloads on a tablet |
+| 8 | House song in parts, with saving between parts | A beginner can finish it |
 
 Then try all three with a beginner before writing more lessons.
 

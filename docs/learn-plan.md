@@ -61,9 +61,50 @@ lessons can be taken in any order, with a suggested order shown.
 
 ## Set 3: Make full songs
 
-Every song follows the same path: drums, bass, chords or lead, variation, then
-scenes for intro, main, break and ending. Each step checks a genre rule and
-leaves the rest to the learner. Tempo ranges are teaching choices.
+A finished song runs 2 to 3 minutes, changes as it goes, plays by itself and can
+then be performed live. Three short lessons teach variation, and every genre song
+uses all three.
+
+### Variation lessons
+
+| # | Lesson | Learner does | Passes when |
+| --- | --- | --- | --- |
+| 1 | Change the pattern | Copy a loop, add a fill, drop the kick, write a second bass line | Two patterns on a track differ and are chained |
+| 2 | Shape the song | Save scenes for quiet and full sections | Scenes differ in which tracks play |
+| 3 | Move the sound | Record a dial sweep, such as a synth filter opening | A pattern holds a changing dial value |
+
+### Every genre song
+
+| Part | Learner does | Variation check |
+| --- | --- | --- |
+| 1. Main loop | Drums, bass, chords or lead | Genre rules below |
+| 2. Variations | A fill, a stripped-back version, a new bass or lead line | At least three differ from the main loop |
+| 3. Sections | Intro, build, drop, break, second drop, ending | Intro and break play fewer tracks than the drops |
+| 4. Movement | A sweep into each drop | At least one automated dial |
+| 5. Arrange | Chain the scenes and export | 2 to 3 minutes long |
+| 6. Perform | Launch scenes and mute parts live | Two changes made while playing |
+
+The second drop must differ from the first. Each section offers ideas to hear,
+and the learner picks or makes their own.
+
+### A shape to start from
+
+| Section | Bars | What changes |
+| --- | --- | --- |
+| Intro | 8 | Drums only, or chords only |
+| Build | 16 | Add bass, sweep the filter, fill at the end |
+| Drop | 16 | Everything plays |
+| Break | 16 | Kick out, chords or lead forward |
+| Second drop | 16 | New bass or lead line, extra percussion |
+| Ending | 8 | Take tracks away |
+
+That is 80 bars, about 2:35 at 124 BPM. The number of bars changes with tempo to
+stay within 2 to 3 minutes: about 48 for lo-fi at 80, 112 for drum and bass at
+174.
+
+### Genre rules
+
+Tempo ranges are teaching choices.
 
 | Song | Tempo | Fixed rules | Learner chooses |
 | --- | --- | --- | --- |
@@ -78,7 +119,7 @@ Build these three and try them on a beginner before writing the rest:
 
 - Set 1, lesson 1: Your first beat
 - Set 2, lesson 1: Home note
-- Set 3: House
+- Set 3: House, including the three variation lessons it relies on
 
 | Step | Work | Done when |
 | --- | --- | --- |
@@ -95,6 +136,7 @@ Build these three and try them on a beginner before writing the rest:
   to record or render the audio and join it to the picture before writing videos.
 - **Size:** do not precache every video. Download lessons for offline use on
   request.
+- **Song limits:** see [the technical plan](learn-tech-plan.md#song-lessons-and-app-limits).
 - **House length:** a full song is too long for one sitting. Split it into
   parts of one video and one practice each, and save between parts.
 - **Hardware tips:** check each against the official guide and mark those not
