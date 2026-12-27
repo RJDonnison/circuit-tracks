@@ -190,8 +190,9 @@ one Linux machine). The first had no effects:
 
 ### Publishing
 
-Build videos in the Pages workflow and add them to the deployed `site/`, so no
-binaries are committed. Add Node, Playwright, Chromium and ffmpeg steps, with a
+Every deploy regenerates all the videos: the Pages workflow builds them and adds
+them to the deployed `site/`, so no binaries are committed. A video that fails
+its checks stops the deploy, and the live site stays on the previous version. Add Node, Playwright, Chromium and ffmpeg steps, with a
 dev-only `package.json` to pin versions. Prove this on a branch first. If runner
 timing is unreliable, build locally and attach the files to a release instead.
 
