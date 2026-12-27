@@ -48,6 +48,9 @@
           <p id="capture-status" role="status"></p>
         </div>
         <div class="session-actions session-tools">
+          <button type="button" id="hold-pad" aria-pressed="false" disabled>
+            Hold pad
+          </button>
           <button
             type="button"
             id="sounds-tool"
@@ -101,10 +104,9 @@
       <div class="workspace-grid">
         <div class="board-area">
           <figure>
-            <div class="instrument" data-direction="readout">
+            <div class="instrument" data-direction="readout" tabindex="-1">
               <div class="nameplate">
                 <h1 class="wordmark">groove<span>.</span></h1>
-                <span class="plate-label">Performance sequencer</span>
                 <div class="readout">
                   <span><span id="bpm">124</span> <small>BPM</small></span>
                   <span id="readout-view">Drum 1 / Note</span>
@@ -160,8 +162,13 @@
             </div>
             <figcaption class="tool-panel">
               <div class="board-actions">
-                <button type="button" id="hold-pad" aria-pressed="false" hidden>
-                  Hold pad
+                <button
+                  type="button"
+                  id="open-project-tools"
+                  aria-haspopup="dialog"
+                  hidden
+                >
+                  Project tools
                 </button>
                 <button
                   type="button"
@@ -183,53 +190,19 @@
                   Save and reload to update
                 </button>
               </div>
-              <span id="view-description" role="status"
-                >Press Play, then tap the top pads to edit the beat.</span
-              >
+              <span id="view-description" role="status"></span>
               <p id="pad-keys" hidden>
-                Arrow keys move between pads. Enter triggers the focused pad.
-              </p>
-              <p class="landscape-tip">
-                Rotate your device for larger pads and labels.
+                Click a pad to trigger it. Performance shortcuts play notes and
+                samples.
               </p>
             </figcaption>
           </figure>
         </div>
         <aside
           class="tool-workspace tool-panel"
-          aria-labelledby="workspace-heading"
+          aria-label="Groove tools"
+          hidden
         >
-          <h2 id="workspace-heading">Tools</h2>
-          <div class="tool-switcher" role="group" aria-label="Workspace tools">
-            <button
-              type="button"
-              aria-controls="mix-tools"
-              aria-expanded="false"
-            >
-              Mix controls
-            </button>
-            <button
-              type="button"
-              aria-controls="pack-tools"
-              aria-expanded="false"
-            >
-              Sounds
-            </button>
-            <button
-              type="button"
-              aria-controls="project-tools"
-              aria-expanded="false"
-            >
-              Projects
-            </button>
-            <button
-              type="button"
-              aria-controls="help-tools"
-              aria-expanded="false"
-            >
-              Help
-            </button>
-          </div>
           <div class="workspace-tools">
             <div class="tool-panel workspace-close">
               <button
@@ -250,171 +223,6 @@
                 </svg>
               </button>
             </div>
-            <section
-              class="tool-panel sound-tools"
-              id="help-tools"
-              aria-labelledby="help-heading"
-              hidden
-            >
-              <h2 id="help-heading" tabindex="-1">Help</h2>
-              <div class="tool-body tool-groups">
-                <p>
-                  Board Record captures notes and knob moves. Record WAV
-                  captures the mix.
-                </p>
-                <label>
-                  <input id="performance-shortcuts" type="checkbox" checked />
-                  Performance shortcuts
-                </label>
-                <dl class="shortcut-list">
-                  <dt>Play / stop</dt>
-                  <dd>
-                    <kbd>Space</kbd> on the board or background, or <kbd>P</kbd>
-                  </dd>
-                  <dt>Record notes</dt>
-                  <dd><kbd>R</kbd></dd>
-                  <dt>Select track</dt>
-                  <dd><kbd>1</kbd> to <kbd>8</kbd></dd>
-                  <dt>Board arrows</dt>
-                  <dd>▲ <kbd>Page Up</kbd><br />▼ <kbd>Page Down</kbd></dd>
-                  <dt>Play synth</dt>
-                  <dd>
-                    <kbd>A S D F G H J K</kbd><br /><kbd>Z X C V B N M ,</kbd>
-                  </dd>
-                  <dt>Play drum samples</dt>
-                  <dd>
-                    <kbd>A S D F G H J K</kbd><br /><kbd>Z X C V B N M ,</kbd>
-                  </dd>
-                  <dt>Shift</dt>
-                  <dd>Hold <kbd>Shift</kbd></dd>
-                  <dt>Hold a step, pattern or scene</dt>
-                  <dd>
-                    Right-click it, press and hold, or focus it and press
-                    <kbd>Shift</kbd> <kbd>Enter</kbd>. <kbd>Esc</kbd> lets go.
-                  </dd>
-                  <dt>Focused pad</dt>
-                  <dd>
-                    Arrows move. <kbd>Enter</kbd> triggers. With shortcuts off,
-                    <kbd>Space</kbd> triggers too.
-                  </dd>
-                  <dt>Turn a dial</dt>
-                  <dd>
-                    Drag, scroll, or tap up or down. Use arrows,
-                    <kbd>Home</kbd> or <kbd>End</kbd> with focus.
-                  </dd>
-                </dl>
-              </div>
-            </section>
-            <section
-              class="tool-panel sound-tools"
-              id="mix-tools"
-              aria-labelledby="mix-heading"
-              hidden
-            >
-              <h2 id="mix-heading" tabindex="-1">Mix controls</h2>
-              <div class="tool-body tool-groups" id="mix-fields">
-                <fieldset class="field-group">
-                  <legend id="mix-track">Channel</legend>
-                  <div class="patch-fields" id="mix-channel-fields"></div>
-                </fieldset>
-                <fieldset class="field-group">
-                  <legend>Sends &amp; sidechain</legend>
-                  <div class="patch-fields" id="mix-send-fields"></div>
-                </fieldset>
-                <fieldset class="field-group">
-                  <legend>Master</legend>
-                  <div class="patch-fields" id="mix-master-fields"></div>
-                </fieldset>
-              </div>
-            </section>
-            <section
-              class="tool-panel sound-tools"
-              id="project-tools"
-              aria-labelledby="project-heading"
-              hidden
-            >
-              <h2 id="project-heading" tabindex="-1">Projects</h2>
-              <div class="tool-body">
-                <div class="tool-groups">
-                  <fieldset class="field-group">
-                    <legend>Slots</legend>
-                    <div class="patch-fields">
-                      <select
-                        id="project-slot"
-                        aria-label="Project slot"
-                      ></select>
-                      <div class="control-actions">
-                        <button
-                          type="button"
-                          id="save-slot"
-                          class="tool-primary"
-                        >
-                          Save to slot
-                        </button>
-                        <button type="button" id="load-slot">Load slot</button>
-                      </div>
-                    </div>
-                  </fieldset>
-                  <fieldset class="field-group">
-                    <legend>Backups</legend>
-                    <div class="control-actions">
-                      <button type="button" id="backup">Download backup</button>
-                      <button type="button" id="restore-button">
-                        Restore backup
-                      </button>
-                      <input
-                        type="file"
-                        id="restore"
-                        accept=".json,application/json"
-                        hidden
-                      />
-                    </div>
-                  </fieldset>
-                </div>
-                <p id="project-status" role="status"></p>
-                <details class="tool-panel project-export">
-                  <summary>Export WAV</summary>
-                  <div class="tool-body">
-                    <div class="patch-fields">
-                      <label
-                        >Arrangement
-                        <select id="export-arrangement">
-                          <option value="current">Current patterns</option>
-                          <option value="scenes">Scenes in pad order</option>
-                          <option value="chain">Scene chain</option>
-                        </select></label
-                      >
-                      <label
-                        >Bars per section
-                        <input
-                          type="number"
-                          id="export-bars"
-                          min="1"
-                          max="16"
-                          value="4"
-                      /></label>
-                      <label
-                        >WAV bit depth
-                        <select id="export-bits">
-                          <option>16</option>
-                          <option>24</option>
-                        </select></label
-                      >
-                      <button
-                        type="button"
-                        id="render-wav"
-                        class="tool-primary"
-                      >
-                        Export stereo WAV
-                      </button>
-                    </div>
-                    <p>Bit depth also applies to Record WAV.</p>
-                    <p id="export-status" role="status"></p>
-                  </div>
-                </details>
-                <p id="offline-status"></p>
-              </div>
-            </section>
             <section
               class="tool-panel sound-tools"
               id="pack-tools"
@@ -458,9 +266,155 @@
                 </p>
               </div>
             </section>
+            <section
+              class="tool-panel sound-tools"
+              id="help-tools"
+              aria-labelledby="help-heading"
+              hidden
+            >
+              <h2 id="help-heading" tabindex="-1">Help</h2>
+              <div class="tool-body tool-groups">
+                <p>
+                  Board Record captures notes and knob moves. Record WAV
+                  captures the mix.
+                </p>
+                <p>
+                  Use Mixer for levels, pan and mutes. Use FX for delay and
+                  reverb sends; press FX again for sidechain. In Setup (Shift +
+                  Save), FX toggles the master compressor.
+                </p>
+                <p>
+                  For backups and WAV export, press Projects on the board and
+                  open Project tools.
+                </p>
+                <label>
+                  <input id="performance-shortcuts" type="checkbox" checked />
+                  Performance shortcuts
+                </label>
+                <dl class="shortcut-list">
+                  <dt>Play / stop</dt>
+                  <dd>
+                    <kbd>Space</kbd> on the board or background, or <kbd>P</kbd>
+                  </dd>
+                  <dt>Record notes</dt>
+                  <dd><kbd>R</kbd></dd>
+                  <dt>Select track</dt>
+                  <dd><kbd>1</kbd> to <kbd>8</kbd></dd>
+                  <dt>Board arrows</dt>
+                  <dd>▲ <kbd>Page Up</kbd><br />▼ <kbd>Page Down</kbd></dd>
+                  <dt>Chain patterns</dt>
+                  <dd>
+                    <kbd>T</kbd> opens Patterns; <kbd>1</kbd>–<kbd>8</kbd>
+                    select a track. Press <kbd>L</kbd>, then pick both ends with
+                    <kbd>A S D F</kbd> (top to bottom). Use Page Up or Page Down
+                    to change banks between picks.
+                  </dd>
+                  <dt>Play synth</dt>
+                  <dd>
+                    <kbd>A S D F G H J K</kbd><br /><kbd>Z X C V B N M ,</kbd>
+                  </dd>
+                  <dt>Play drum samples</dt>
+                  <dd>
+                    <kbd>A S D F G H J K</kbd><br /><kbd>Z X C V B N M ,</kbd>
+                  </dd>
+                  <dt>Shift</dt>
+                  <dd>Hold <kbd>Shift</kbd></dd>
+                  <dt>Hold a step, pattern or scene</dt>
+                  <dd>
+                    Use Hold pad for a step or sample, or Chain patterns or
+                    Chain scenes for two endpoints. You can also right-click a
+                    pad or press and hold it.
+                    <kbd>Esc</kbd> lets go.
+                  </dd>
+                  <dt>Turn a dial</dt>
+                  <dd>Drag, scroll, or tap up or down.</dd>
+                </dl>
+              </div>
+            </section>
           </div>
         </aside>
       </div>
+      <dialog
+        class="tool-panel"
+        id="project-tools"
+        aria-labelledby="project-heading"
+      >
+        <div class="project-dialog-header">
+          <h2 id="project-heading">Project tools</h2>
+          <form method="dialog">
+            <button autofocus>Close</button>
+          </form>
+        </div>
+        <div class="tool-body">
+          <div class="tool-groups">
+            <fieldset class="field-group">
+              <legend>Slots</legend>
+              <div class="patch-fields">
+                <select id="project-slot" aria-label="Project slot"></select>
+                <div class="control-actions">
+                  <button type="button" id="save-slot" class="tool-primary">
+                    Save to slot
+                  </button>
+                  <button type="button" id="load-slot">Load slot</button>
+                </div>
+              </div>
+            </fieldset>
+            <fieldset class="field-group">
+              <legend>Backups</legend>
+              <div class="control-actions">
+                <button type="button" id="backup">Download backup</button>
+                <button type="button" id="restore-button">
+                  Restore backup
+                </button>
+                <input
+                  type="file"
+                  id="restore"
+                  accept=".json,application/json"
+                  hidden
+                />
+              </div>
+            </fieldset>
+          </div>
+          <p id="project-status" role="status"></p>
+          <details class="tool-panel project-export">
+            <summary>Export WAV</summary>
+            <div class="tool-body">
+              <div class="patch-fields">
+                <label
+                  >Arrangement
+                  <select id="export-arrangement">
+                    <option value="current">Current patterns</option>
+                    <option value="scenes">Scenes in pad order</option>
+                    <option value="chain">Scene chain</option>
+                  </select></label
+                >
+                <label
+                  >Bars per section
+                  <input
+                    type="number"
+                    id="export-bars"
+                    min="1"
+                    max="16"
+                    value="4"
+                /></label>
+                <label
+                  >WAV bit depth
+                  <select id="export-bits">
+                    <option>16</option>
+                    <option>24</option>
+                  </select></label
+                >
+                <button type="button" id="render-wav" class="tool-primary">
+                  Export stereo WAV
+                </button>
+              </div>
+              <p>Bit depth also applies to Record WAV.</p>
+              <p id="export-status" role="status"></p>
+            </div>
+          </details>
+          <p id="offline-status"></p>
+        </div>
+      </dialog>
       <dialog
         id="confirm-change"
         class="tool-panel"

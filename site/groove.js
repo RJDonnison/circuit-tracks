@@ -61,16 +61,15 @@ const toolPanels = [
   ...toolWorkspace.querySelectorAll(".workspace-tools > section"),
 ];
 const toolButtons = [
-  ...toolWorkspace.querySelectorAll(".tool-switcher button"),
+  document.querySelector("#sounds-tool"),
+  document.querySelector("#help-tool"),
 ];
 const closeToolButton = document.querySelector("#close-tool");
-const soundsTool = document.querySelector("#sounds-tool");
-const helpTool = document.querySelector("#help-tool");
 let activeTool = null;
 let toolOpener = null;
 
 function syncToolButtons() {
-  for (const button of [soundsTool, helpTool, ...toolButtons]) {
+  for (const button of toolButtons) {
     button.setAttribute(
       "aria-expanded",
       button.getAttribute("aria-controls") === activeTool,
@@ -78,20 +77,18 @@ function syncToolButtons() {
   }
 }
 
-function openTool(id, opener, focus) {
+function openTool(id, opener) {
   if (id && id === activeTool && opener === toolOpener) {
     closeTool();
     return;
   }
   activeTool = id;
-  toolOpener =
-    opener ??
-    toolButtons.find((button) => button.getAttribute("aria-controls") === id);
+  toolOpener = opener;
+  toolWorkspace.hidden = !id;
   closeToolButton.hidden = !id;
   for (const panel of toolPanels) panel.hidden = panel.id !== id;
   syncToolButtons();
-  if (id && opener)
-    (focus ?? document.getElementById(id).querySelector("h2")).focus();
+  if (id) document.getElementById(id).querySelector("h2").focus();
 }
 
 function closeTool() {
@@ -100,7 +97,7 @@ function closeTool() {
   opener?.focus();
 }
 
-for (const button of [soundsTool, helpTool, ...toolButtons]) {
+for (const button of toolButtons) {
   button.addEventListener("click", () => {
     openTool(button.getAttribute("aria-controls"), button);
   });
@@ -135,7 +132,7 @@ const modes = {
     "Top row mutes playback. Use ▼ for pan or ▲ for levels (0–127). Drag a dial, or click its top or bottom to adjust.",
   FX: "Choose a delay or reverb. The knobs then set each track's send to it.",
   Sidechain:
-    "Top pads 5–8 pick the trigger drum. Lower rows set each track's amount. ▼ ▲ switch Synth and MIDI.",
+    "Top pads 5–8 pick the trigger drum. Dials set the sidechain amount for each track. ▼ ▲ switch the Synth and MIDI pads.",
   Scales: "Choose a root on the upper keys and a scale on the lower pads.",
   Expanded: "Notes or drum pads only. Press Note again to return.",
   Patterns:
@@ -220,7 +217,6 @@ let samples = Array(customSampleCount).fill(null);
 let legacyPlayers;
 const capture = mountCapture(() => (transport?.timer ? audio : null));
 let selectedStep = 0;
-let focusedPad = 0;
 let slots = Array(8).fill(0);
 let copying = false;
 let clearing = false;
@@ -273,6 +269,8 @@ let sceneChain = [];
 let choosingScenes = false;
 let firstScene = null;
 const holdButton = document.querySelector("#hold-pad");
+const projectToolsButton = document.querySelector("#open-project-tools");
+const projectDialog = document.querySelector("#project-tools");
 const latchShiftButton = document.querySelector("#latch-shift");
 const cancelSaveButton = document.querySelector("#cancel-save");
 
@@ -303,6 +301,7 @@ function togglePadHold() {
   );
 }
 holdButton.addEventListener("click", togglePadHold);
+projectToolsButton.addEventListener("click", () => projectDialog.showModal());
 latchShiftButton.addEventListener("click", toggleShiftLatch);
 cancelSaveButton.addEventListener("click", cancelSave);
 
@@ -328,7 +327,7 @@ function launchScene(index, time) {
   for (const [track, part] of parts.entries()) {
     part.chain = scene.chains[track].slice();
     part.queued = null;
-    slots[track] = part.chain[0];
+    if (!viewLock && time === undefined) slots[track] = part.chain[0];
     channels[track].muted = scene.mutes[track];
     audio?.mix.setMute(track, channels[track].muted, time);
   }
@@ -545,16 +544,35 @@ async function play() {
 function follow() {
   if (!transport?.timer) return;
   const next = transport.cursor(track);
-  if (next !== cursor) {
-    const previous = cursorPad();
-    cursor = next;
+  const previous = cursorPad();
+  const moved = next !== cursor;
+  const changedPattern = next?.slot !== cursor?.slot;
+  const changedTransport = transportRevision !== transport.revision;
+  cursor = next;
+  transportRevision = transport.revision;
+
+  let refresh = changedTransport && (mode === "Patterns" || mode === "Mixer");
+  if (next && !viewLock && !held && !pending && !pickHeldPad) {
+    if (stepModes.has(mode)) {
+      const page = Math.floor(next.index / 16);
+      if (slots[track] !== next.slot || stepPage !== page) {
+        slots[track] = next.slot;
+        stepPage = page;
+        selectedStep = next.index;
+        refresh = true;
+      }
+    } else if (mode === "Patterns" && changedPattern) {
+      slots[track] = next.slot;
+      patternPage = Math.floor(next.slot / 4);
+      refresh = true;
+    }
+  }
+  if (refresh) {
+    render();
+  } else if (moved) {
     const current = cursorPad();
     pads[previous]?.classList.remove("cursor", "recording");
     pads[current]?.classList.add("cursor", ...(recording ? ["recording"] : []));
-  }
-  if (transportRevision !== transport.revision) {
-    transportRevision = transport.revision;
-    if (mode === "Patterns" || mode === "Mixer") render();
   }
   if (mode === "Patterns") {
     const playingSlots = parts.map((_, lane) => transport.cursor(lane)?.slot);
@@ -1129,6 +1147,7 @@ function toggleHold(index) {
 function control(container, name, label, action, secondary = "") {
   const button = document.createElement("button");
   button.type = "button";
+  button.tabIndex = -1;
   button.className = "key";
   button.textContent = label;
   if (name !== label && !secondary) button.setAttribute("aria-label", name);
@@ -1201,6 +1220,7 @@ for (const [index, label] of [
   dial.className = "dial";
   const input = document.createElement("input");
   input.type = "range";
+  input.tabIndex = -1;
   input.min = "0";
   input.max = "1";
   input.step = "0.01";
@@ -1231,7 +1251,7 @@ for (const [index, label] of [
     event.preventDefault();
     if (drag) return;
     commitPending();
-    input.focus({ preventScroll: true });
+    document.querySelector(".instrument").focus({ preventScroll: true });
     input.setPointerCapture(event.pointerId);
     drag = {
       id: event.pointerId,
@@ -1314,7 +1334,6 @@ for (const [index, label] of [
     } else binding.set(next);
     renderKnob(index);
     applyMaster();
-    renderMixPanel();
   });
   document.querySelector(".encoders").append(encoder);
   let feedbackTimer;
@@ -1375,6 +1394,22 @@ function knob(index) {
         },
       };
     return unused;
+  }
+  if (mode === "Sidechain") {
+    const channel = channels[number];
+    const amount = `${Math.round(channel.duck * 100)}%`;
+    return {
+      label: `${shortTrack(number)} Duck`,
+      color: colors[number],
+      value: channel.duck,
+      text: amount,
+      readout: amount,
+      set: (value) => {
+        channel.duck = value;
+        audio?.mix.resetDuck();
+        render();
+      },
+    };
   }
   if (mode === "Mixer" || mode === "FX") {
     const channel = channels[number];
@@ -1895,6 +1930,7 @@ function updateShortcutLabels() {
   for (const [name, keys] of [
     ["Play", "Space P"],
     ["Record", "R"],
+    ["Patterns", "T"],
     ["Octave up", "PageUp"],
     ["Octave down", "PageDown"],
     ...tracks.map((name, index) => [name, String(index + 1)]),
@@ -1904,6 +1940,12 @@ function updateShortcutLabels() {
       key.setAttribute("aria-keyshortcuts", keys);
     else key.removeAttribute("aria-keyshortcuts");
   }
+  syncPatternShortcut();
+}
+function syncPatternShortcut() {
+  if (mode === "Patterns" && performanceShortcuts.checked)
+    chainButton.setAttribute("aria-keyshortcuts", "L");
+  else chainButton.removeAttribute("aria-keyshortcuts");
 }
 performanceShortcuts.addEventListener("change", () => {
   updateShortcutLabels();
@@ -1930,12 +1972,8 @@ for (let index = 0; index < 32; index++) {
   cell.setAttribute("role", "gridcell");
   const pad = document.createElement("button");
   pad.type = "button";
+  pad.tabIndex = -1;
   pad.append(document.createElement("span"));
-  pad.addEventListener("focus", () => {
-    pads[focusedPad].tabIndex = -1;
-    focusedPad = index;
-    pad.tabIndex = 0;
-  });
   pad.addEventListener("click", (event) => {
     if (pad.dataset.skip) delete pad.dataset.skip;
     else if (held?.latched && sameTarget(held, holdTarget(index))) {
@@ -1976,54 +2014,6 @@ for (let index = 0; index < 32; index++) {
   pads.push(pad);
 }
 
-grid.addEventListener("keydown", (event) => {
-  const index = pads.indexOf(event.target);
-  if (index >= 0 && event.key === "Enter" && event.shiftKey) {
-    event.preventDefault();
-    if (!event.repeat) toggleHold(index);
-    return;
-  }
-  if (
-    index < 0 ||
-    event.defaultPrevented ||
-    event.isComposing ||
-    event.altKey ||
-    event.metaKey ||
-    event.shiftKey
-  )
-    return;
-  const { key } = event;
-  const rowStart = index - (index % 8);
-  if (key === "Home" || key === "End") {
-    event.preventDefault();
-    const range = event.ctrlKey
-      ? pads.slice()
-      : pads.slice(rowStart, rowStart + 8);
-    if (key === "End") range.reverse();
-    range.find((pad) => !pad.disabled)?.focus();
-    return;
-  }
-  if (event.ctrlKey) return;
-  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -8, ArrowDown: 8 }[key];
-  if (step) {
-    event.preventDefault();
-    const horizontal = Math.abs(step) === 1;
-    const first = horizontal ? rowStart : 0;
-    const end = horizontal ? rowStart + 8 : pads.length;
-    for (let next = index + step; next >= first && next < end; next += step) {
-      if (!pads[next].disabled) {
-        pads[next].focus();
-        break;
-      }
-    }
-    return;
-  }
-  if (event.repeat && (key === "Enter" || key === " ")) {
-    event.preventDefault();
-    return;
-  }
-});
-
 for (const type of ["pointerup", "pointercancel"]) {
   document.addEventListener(type, (event) => {
     endControlHold(event.pointerId);
@@ -2047,15 +2037,16 @@ for (const type of ["pointerup", "pointercancel"]) {
   });
 }
 
-let pointerKey = null;
-document.addEventListener("pointerdown", (event) => {
-  pointerKey = event.target.closest(".instrument .key");
-});
-document.addEventListener("focusin", (event) => {
-  if (event.target !== pointerKey) pointerKey = null;
-});
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Tab") pointerKey = null;
+  if (event.target.closest("dialog")) return;
+  if (
+    event.target.closest(".instrument button") &&
+    (event.key === "Enter" ||
+      (event.key === " " && !performanceShortcuts.checked))
+  ) {
+    event.preventDefault();
+    return;
+  }
   if (event.key === "Escape") {
     if (choosingScenes) toggleChain();
     release();
@@ -2101,14 +2092,17 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     if (!event.repeat) action();
   };
-  if (
-    key === "p" ||
-    key === "P" ||
-    (key === " " && (!button || button === pointerKey || grid.contains(button)))
-  )
-    return run(play);
+  if (key === "p" || key === "P" || key === " ") return run(play);
   if (mode === "Setup") return;
   if (key === "r" || key === "R") return run(recordAction);
+  if (key.toLowerCase() === "t")
+    return run(() => controls.get("Patterns").click());
+  if (mode === "Patterns") {
+    const row = key.length === 1 ? "asdf".indexOf(key.toLowerCase()) : -1;
+    if (row >= 0) return run(() => pads[row * 8 + track].click());
+    if (key.toLowerCase() === "l" && !event.shiftKey)
+      return run(() => chainButton.click());
+  }
   if (event.shiftKey) return;
   if (key === "PageUp") return run(() => arrow(1));
   if (key === "PageDown") return run(() => arrow(-1));
@@ -2176,7 +2170,6 @@ function describeFilter(input) {
 }
 
 function render() {
-  const gridHadFocus = grid.contains(document.activeElement);
   const part = parts[track];
   const current = pattern();
   if (stepPage && patternLength(current) === 16) {
@@ -2189,11 +2182,12 @@ function render() {
   const holding = pickHeldPad || Boolean(held?.latched);
   chainButton.hidden = !patterns && mode !== "Mixer";
   chainButton.textContent = patterns ? "Chain patterns" : "Chain scenes";
+  syncPatternShortcut();
   chainButton.disabled = clearing || copying;
   setActive("Chain", patterns ? holding : choosingScenes);
-  holdButton.hidden = !stepModes.has(mode);
-  holdButton.disabled = clearing || copying;
-  holdButton.setAttribute("aria-pressed", holding);
+  holdButton.disabled = !stepModes.has(mode) || clearing || copying;
+  holdButton.setAttribute("aria-pressed", stepModes.has(mode) && holding);
+  projectToolsButton.hidden = mode !== "Projects";
   latchShiftButton.hidden = mode === "Setup" || stickyShiftEnabled;
   latchShiftButton.setAttribute("aria-pressed", stickyShift);
   cancelSaveButton.hidden = !pendingSave;
@@ -2400,7 +2394,7 @@ function render() {
     } else if (mode === "Sidechain" && index >= 16) {
       const target = sidePage * 2 + Math.floor((index - 16) / 8);
       const amount = index % 8;
-      const selected = Math.abs(channels[target].duck - amount / 7) < 0.001;
+      const selected = Math.round(channels[target].duck * 7) === amount;
       const label = amount ? `${shortTrack(target)} ${amount}` : "Off";
       paintPad(
         index,
@@ -2536,15 +2530,6 @@ function render() {
     )
       pad.classList.add("held");
   }
-  if (pads[focusedPad].disabled) {
-    const next = pads.findIndex((pad) => !pad.disabled);
-    if (next >= 0 && gridHadFocus) pads[next].focus();
-    focusedPad = Math.max(next, 0);
-  }
-  pads.forEach((pad, index) => {
-    pad.tabIndex = index === focusedPad ? 0 : -1;
-  });
-  renderMixPanel();
 }
 
 function paintStepValue(index, step, current) {
@@ -2608,53 +2593,6 @@ function paintStepValue(index, step, current) {
 
 function shortTrack(index) {
   return `${index < 2 ? "S" : index < 4 ? "M" : "D"}${index < 4 ? (index % 2) + 1 : index - 3}`;
-}
-
-const mixFields = document.querySelector("#mix-fields");
-const mixTrack = document.querySelector("#mix-track");
-function addMixField(group, name, input) {
-  const label = document.createElement("label");
-  label.append(name, input);
-  mixFields.querySelector(`#mix-${group}-fields`).append(label);
-}
-const mixControls = [
-  ["channel", "level", "Level"],
-  ["channel", "pan", "Pan"],
-  ["channel", "muted", "Mute"],
-  ["send", "delay", "Delay send"],
-  ["send", "reverb", "Reverb send"],
-  ["send", "duck", "Sidechain"],
-].map(([group, key, name]) => {
-  const input = document.createElement("input");
-  input.type = key === "muted" ? "checkbox" : "range";
-  input.min = key === "pan" ? -1 : 0;
-  input.max = 1;
-  input.step = 0.01;
-  addMixField(group, name, input);
-  input.addEventListener("input", () => {
-    channels[track][key] =
-      key === "muted" ? input.checked : input.valueAsNumber;
-    if (key === "muted") audio?.mix.setMute(track, input.checked);
-    else if (key !== "duck")
-      audio?.mix.setParameter(track, key, channels[track][key]);
-    render();
-  });
-  return { key, input };
-});
-const compressor = document.createElement("input");
-compressor.type = "checkbox";
-addMixField("master", "Compressor", compressor);
-compressor.addEventListener("change", () => {
-  effects.compressor = compressor.checked;
-  audio?.mix.setEffects(effects, bpm);
-});
-function renderMixPanel() {
-  mixTrack.textContent = tracks[track];
-  for (const { key, input } of mixControls) {
-    if (key === "muted") input.checked = channels[track].muted;
-    else input.value = channels[track][key];
-  }
-  compressor.checked = effects.compressor;
 }
 
 const tempo = document.querySelector("#tempo");
@@ -2742,7 +2680,7 @@ soundButtons("sound-demos", demoNames, loadDemo);
 document.querySelector("#browse-presets").addEventListener("click", () => {
   chooseMode("Preset");
   openTool(null);
-  pads[focusedPad].focus();
+  document.querySelector(".instrument").focus();
 });
 
 let importingSlot;
@@ -3008,7 +2946,7 @@ function restoreProject(project) {
 
 function projectStatus(message) {
   projectMessage.textContent = message;
-  if (activeTool !== "project-tools") report(message);
+  if (!projectDialog.open) report(message);
 }
 
 function slotKey(slot) {
@@ -3035,7 +2973,7 @@ async function saveSlot() {
     saveColor = projectColor;
     render();
     projectStatus(
-      activeTool === "project-tools"
+      projectDialog.open
         ? `Press Save again to write to slot ${slot}.`
         : `Choose a project colour with Macro 1, then press Save again for slot ${slot}.`,
     );
@@ -3217,7 +3155,6 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) flushRecovery();
 });
 window.addEventListener("pagehide", flushRecovery);
-if (matchMedia("(min-width: 1240px)").matches) openTool("mix-tools");
 const recoveryReady = readProject("recovery")
   .then(pendingRecovery, (error) => {
     const pending = pendingRecovery();
