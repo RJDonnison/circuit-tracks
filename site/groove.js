@@ -1,4 +1,12 @@
 import { GrooveAudio } from "./audio.js";
+import {
+  currentArrangement,
+  listeningArrangement,
+  maxArrangementSeconds,
+  pump,
+  renderArrangement,
+  triggerStep,
+} from "./arrangement.js";
 import { mountCapture } from "./capture.js";
 import { demoNames, demoProject } from "./library.js";
 import { customSampleCount, importSample } from "./samples.js";
@@ -9,6 +17,7 @@ import {
   deleteProject,
   download,
   encodeSong,
+  listenHash,
   readBackup,
   projectSlots,
   readProject,
@@ -41,8 +50,6 @@ import {
   noteTick,
   recordedGate,
   rates,
-  patternOrder,
-  playbackStep,
   stepDuration,
   sceneDuration,
   emptyStep,
@@ -324,15 +331,6 @@ function applyMix(time) {
   }
 }
 
-function pump(engine, mixer, source, index, time) {
-  if (index === source && !mixer[source].muted)
-    engine.mix.pump(
-      mixer.map((channel) => channel.duck),
-      source,
-      time,
-    );
-}
-
 function launchScene(index, time) {
   const scene = scenes[index];
   if (!scene) return;
@@ -419,61 +417,6 @@ function selectScene(index) {
 
 function report(message) {
   status.textContent = message;
-}
-
-function triggerStep(
-  engine,
-  part,
-  mixer,
-  fx,
-  index,
-  step,
-  time,
-  duration,
-  tieLength,
-  { random = Math.random, manual = false } = {},
-) {
-  if (!manual) {
-    if (mixer[index].muted) return;
-    for (const [key, value] of Object.entries(step.mix ?? {}))
-      engine.mix.setParameter(index, key, value, time);
-    if (!step.notes.length || random() >= step.probability) return;
-  }
-  const settings = part.settings.map(
-    (value, macro) => step.macros[macro] ?? value,
-  );
-  const gates =
-    step.gates &&
-    Object.fromEntries(
-      Object.entries(step.gates).map(([note, gate]) => [
-        note,
-        duration * (gate + tieLength),
-      ]),
-    );
-  const hits =
-    index < 4
-      ? [...new Set(step.notes.map((note) => noteTick(step, note)))].map(
-          (tick) => [
-            tick,
-            step.notes.filter((note) => noteTick(step, note) === tick),
-          ],
-        )
-      : drumTicks(step).map((tick) => [tick, step.notes]);
-  for (const [tick, notes] of hits.sort((a, b) => a[0] - b[0])) {
-    const at = time + (duration * tick) / 6;
-    pump(engine, mixer, fx.source, index, at);
-    engine.trigger(
-      index,
-      notes,
-      at,
-      duration * (step.gate + tieLength),
-      settings,
-      !manual,
-      step.velocity,
-      part.patch ?? step.sample ?? part.preset,
-      gates,
-    );
-  }
 }
 
 async function enableAudio() {
@@ -3320,34 +3263,51 @@ const songHash = "#song=v1.";
 const shareDialog = document.querySelector("#share-dialog");
 const shareHeading = document.querySelector("#share-heading");
 const shareStatus = document.querySelector("#share-status");
+const shareOptions = document.querySelector("#share-options");
 const shareField = document.querySelector("#share-link-field");
 const shareLink = document.querySelector("#share-link");
 const copySong = document.querySelector("#copy-song");
 let shareRequest;
+let shareResult;
 
 function showShareDialog(heading, message) {
   shareRequest = undefined;
+  shareResult = undefined;
   shareHeading.textContent = heading;
   shareStatus.textContent = message;
-  shareField.hidden = copySong.hidden = true;
+  shareOptions.hidden = shareField.hidden = copySong.hidden = true;
   shareLink.value = "";
   if (!shareDialog.open) shareDialog.showModal();
 }
 
+function updateShareLink() {
+  const listen = shareOptions.querySelector(":checked").value === "listen";
+  const available = !listen || shareResult.canListen;
+  shareField.hidden = copySong.hidden = !available;
+  shareStatus.textContent = available
+    ? ""
+    : "Listen-only links support up to three minutes. You can still share an editable copy.";
+  const url = new URL(".", import.meta.url);
+  if (listen) url.search = "?listen";
+  url.hash = (listen ? listenHash : songHash) + shareResult.code;
+  shareLink.value = available ? url.href : "";
+}
+
+shareOptions.addEventListener("change", updateShareLink);
 document.querySelector("#share-song").addEventListener("click", async () => {
   if (practice) return;
-  showShareDialog("Share song", "Making a link…");
-  const request = encodeSong(snapshot());
+  showShareDialog("Share song", "Making links…");
+  const state = snapshot();
+  const request = encodeSong(state);
   shareRequest = request;
   try {
     const code = await request;
     if (!shareDialog.open || shareRequest !== request) return;
-    const url = new URL(".", import.meta.url);
-    url.hash = songHash + code;
-    shareLink.value = url.href;
-    shareField.hidden = copySong.hidden = false;
-    shareStatus.textContent =
-      "Anyone with the link can open and edit a copy of this song.";
+    const { duration } = listeningArrangement(state);
+    shareResult = { code, canListen: duration <= maxArrangementSeconds };
+    shareOptions.querySelector('[value="listen"]').checked = true;
+    shareOptions.hidden = false;
+    updateShareLink();
   } catch (error) {
     if (!shareDialog.open || shareRequest !== request) return;
     shareStatus.textContent = error.message.startsWith("This song")
@@ -3358,12 +3318,22 @@ document.querySelector("#share-song").addEventListener("click", async () => {
 
 copySong.addEventListener("click", async () => {
   const request = shareRequest;
+  const link = shareLink.value;
   try {
-    await navigator.clipboard.writeText(shareLink.value);
-    if (shareDialog.open && shareRequest === request)
+    await navigator.clipboard.writeText(link);
+    if (
+      shareDialog.open &&
+      shareRequest === request &&
+      shareLink.value === link
+    )
       shareStatus.textContent = "Link copied.";
   } catch {
-    if (!shareDialog.open || shareRequest !== request) return;
+    if (
+      !shareDialog.open ||
+      shareRequest !== request ||
+      shareLink.value !== link
+    )
+      return;
     shareLink.focus();
     shareLink.select();
     shareStatus.textContent = "Copy the selected link to share it.";
@@ -3873,12 +3843,7 @@ async function exportWav(choice, status = exportStatus) {
       ? state.sceneChain.map((index) => state.scenes[index])
       : choice === "scenes"
         ? state.scenes.filter(Boolean)
-        : [
-            {
-              chains: state.parts.map((part) => part.chain),
-              mutes: state.channels.map((channel) => channel.muted),
-            },
-          ];
+        : [currentArrangement(state)];
   const lengths = sections.map(({ chains }) =>
     choice === "chain"
       ? sceneDuration(state.parts, chains, state.bpm, state.swing)
@@ -3886,7 +3851,7 @@ async function exportWav(choice, status = exportStatus) {
   );
   if (
     !sections.length ||
-    lengths.reduce((total, length) => total + length, 0) > 180
+    lengths.reduce((total, length) => total + length, 0) > maxArrangementSeconds
   ) {
     status.textContent = sections.length
       ? choice === "chain"
@@ -3918,76 +3883,6 @@ async function exportWav(choice, status = exportStatus) {
   } finally {
     exportButton.disabled = false;
   }
-}
-
-function renderArrangement(state, sections, lengths, tail = 0) {
-  const rate = 44100;
-  const total = lengths.reduce((sum, length) => sum + length, tail);
-  const context = new OfflineAudioContext(2, Math.ceil(rate * total), rate);
-  const engine = new GrooveAudio(context, state.pack ?? 0);
-  engine.setSamples(state.samples);
-  engine.output.gain.value = state.volume;
-  engine.setMasterFilter(
-    state.bipolarFilter ? state.filter : state.filter / 2,
-    true,
-  );
-  engine.mix.setEffects(state.effects, state.bpm);
-  let seed = 42;
-  const random = () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  let end = 0;
-  for (const [section, arrangement] of sections.entries()) {
-    const start = end;
-    end += lengths[section];
-    const mixer = state.channels.map((channel, index) => ({
-      ...channel,
-      muted: arrangement.mutes[index] ?? channel.muted,
-    }));
-    for (const [index, channel] of mixer.entries()) {
-      if (section === 0) engine.mix.setChannel(index, channel, start);
-      else engine.mix.setMute(index, channel.muted, start);
-    }
-    for (const [index, part] of state.parts.entries()) {
-      const chain = arrangement.chains[index];
-      let time = start;
-      let slot = 0;
-      let beatStep = 0;
-      while (time < end - 0.001) {
-        const pattern = part.patterns[chain[slot]];
-        const order = patternOrder(pattern, random);
-        for (
-          let position = 0;
-          position < order.length && time < end - 0.001;
-          position++
-        ) {
-          const duration = stepDuration(
-            state.bpm,
-            pattern.rate,
-            state.swing ?? 50,
-            beatStep++,
-          );
-          const { step, tieLength } = playbackStep(pattern, order, position);
-          triggerStep(
-            engine,
-            part,
-            mixer,
-            state.effects,
-            index,
-            step,
-            time,
-            duration,
-            tieLength,
-            { random },
-          );
-          time += duration;
-        }
-        slot = (slot + 1) % chain.length;
-      }
-    }
-  }
-  return context.startRendering();
 }
 
 if ("serviceWorker" in navigator) {
