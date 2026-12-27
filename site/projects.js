@@ -377,37 +377,51 @@ export function download(name, blob) {
 }
 
 export function wav(buffer, bits) {
+  const chunk = stereoPcm(
+    buffer.getChannelData(0),
+    buffer.getChannelData(1),
+    buffer.length,
+    bits,
+  );
+  return stereoWav([chunk], buffer.length, buffer.sampleRate, bits);
+}
+
+export function stereoWav(chunks, frames, rate, bits) {
   const size = bits / 8;
-  const frames = buffer.length;
-  const file = new ArrayBuffer(44 + frames * 2 * size);
-  const view = new DataView(file);
+  const bytes = frames * 2 * size;
+  const header = new ArrayBuffer(44);
+  const view = new DataView(header);
   const text = (offset, value) => {
     for (let index = 0; index < value.length; index++)
       view.setUint8(offset + index, value.charCodeAt(index));
   };
   text(0, "RIFF");
-  view.setUint32(4, file.byteLength - 8, true);
+  view.setUint32(4, 36 + bytes, true);
   text(8, "WAVE");
   text(12, "fmt ");
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true);
   view.setUint16(22, 2, true);
-  view.setUint32(24, buffer.sampleRate, true);
-  view.setUint32(28, buffer.sampleRate * 2 * size, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * 2 * size, true);
   view.setUint16(32, 2 * size, true);
   view.setUint16(34, bits, true);
   text(36, "data");
-  view.setUint32(40, frames * 2 * size, true);
-  const left = buffer.getChannelData(0);
-  const right = buffer.getChannelData(1);
+  view.setUint32(40, bytes, true);
+  return new Blob([header, ...chunks], { type: "audio/wav" });
+}
+
+export function stereoPcm(left, right, frames, bits) {
+  const size = bits / 8;
+  const bytes = new Uint8Array(frames * 2 * size);
   const max = 2 ** (bits - 1);
-  let offset = 44;
   for (let frame = 0; frame < frames; frame++) {
-    for (const sample of [left[frame], right[frame]]) {
+    for (let channel = 0; channel < 2; channel++) {
+      const sample = channel === 0 ? left[frame] : right[frame];
       const value = Math.max(-max, Math.min(max - 1, Math.round(sample * max)));
       for (let byte = 0; byte < size; byte++)
-        view.setUint8(offset++, value >> (8 * byte));
+        bytes[(frame * 2 + channel) * size + byte] = value >> (8 * byte);
     }
   }
-  return new Blob([file], { type: "audio/wav" });
+  return bytes;
 }

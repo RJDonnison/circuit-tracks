@@ -1,4 +1,4 @@
-import { download, wav } from "./projects.js";
+import { download, stereoPcm, stereoWav } from "./projects.js";
 
 export function mountCapture(playingAudio) {
   const button = document.querySelector("#capture-performance");
@@ -77,7 +77,7 @@ export function mountCapture(playingAudio) {
       };
       node.port.onmessage = ({ data }) => {
         if (!data.done) {
-          chunks.push(data);
+          chunks.push(stereoPcm(data.left, data.right, data.length, depth));
           frames += data.length;
           const seconds = Math.floor(frames / context.sampleRate);
           const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
@@ -93,17 +93,10 @@ export function mountCapture(playingAudio) {
             );
             return;
           }
-          const buffer = context.createBuffer(2, frames, context.sampleRate);
-          let offset = 0;
-          for (const { left, right, length } of chunks) {
-            buffer.copyToChannel(left.subarray(0, length), 0, offset);
-            buffer.copyToChannel(right.subarray(0, length), 1, offset);
-            offset += length;
-          }
-          lastTake = wav(buffer, depth);
+          lastTake = stereoWav(chunks, frames, context.sampleRate, depth);
           downloadTake(
             data.limit
-              ? "Two-minute limit reached. WAV download started."
+              ? "Four-minute limit reached. WAV download started."
               : "WAV download started.",
           );
         } catch {

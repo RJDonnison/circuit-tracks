@@ -1,7 +1,7 @@
 class PerformanceCapture extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.remaining = sampleRate * 120;
+    this.remaining = sampleRate * 240;
     this.length = 0;
     this.done = false;
     this.allocate();
