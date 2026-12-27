@@ -234,7 +234,6 @@ let fxType = "delay";
 let clickLevel = 1;
 let clearedAutomation = false;
 const clearTravel = new Map();
-let resetPan = null;
 // Root keys laid out like a piano: black keys above white.
 const rootPads = {
   1: 1,
@@ -1264,6 +1263,12 @@ for (const [index, label] of [
         ((binding.reset && travel > 0) || travel <= -0.199)
       ) {
         binding.clear(travel > 0);
+        encoder.classList.add(travel > 0 ? "centred" : "cleared");
+        clearTimeout(feedbackTimer);
+        feedbackTimer = setTimeout(
+          () => encoder.classList.remove("centred", "cleared"),
+          600,
+        );
         clearedAutomation = true;
         clearTravel.clear();
       }
@@ -1273,7 +1278,8 @@ for (const [index, label] of [
     renderMixPanel();
   });
   document.querySelector(".encoders").append(encoder);
-  encoders.push({ dial, input, led, caption, readout });
+  let feedbackTimer;
+  encoders.push({ encoder, dial, input, caption, readout });
 }
 
 // What a knob does depends on the open view.
@@ -1344,17 +1350,15 @@ function knob(index) {
       color:
         recording && automationLeds.has(automation)
           ? "#ff9297"
-          : key === "pan" && resetPan === number
-            ? "#d1a5f2"
-            : key === "pan"
-              ? channel.pan < 0
-                ? "#94baf2"
-                : channel.pan > 0
-                  ? "#f2a9cf"
-                  : "#f4f3e9"
-              : { delay: "#f4b294", reverb: "#fbebc9", level: colors[number] }[
-                  key
-                ],
+          : key === "pan"
+            ? channel.pan < 0
+              ? "#94baf2"
+              : channel.pan > 0
+                ? "#f2a9cf"
+                : "#f4f3e9"
+            : { delay: "#f4b294", reverb: "#fbebc9", level: colors[number] }[
+                key
+              ],
       intensity: key === "pan" ? Math.abs(channel.pan) : channel[key],
       value: key === "pan" ? (channel.pan + 1) / 2 : channel[key],
       ...(key === "level" && {
@@ -1371,7 +1375,6 @@ function knob(index) {
       reset: key === "pan",
       clear: (clockwise) => {
         if (clockwise) {
-          resetPan = number;
           channel.pan = 0;
           audio?.mix.setParameter(number, "pan", 0);
           report(`${shortTrack(number)} pan centred.`);
@@ -1382,7 +1385,6 @@ function knob(index) {
         }
       },
       set: (value) => {
-        resetPan = null;
         const next =
           key === "pan" ? Math.round((value * 2 - 1) * 100) / 100 : value;
         channel[key] = next;
@@ -1446,8 +1448,10 @@ function clearPatternAutomation(index, key, kind) {
 }
 
 function renderKnob(index) {
-  const { dial, input, led, caption, readout } = encoders[index];
+  const { encoder, dial, input, caption, readout } = encoders[index];
   const binding = knob(index);
+  if (caption.textContent !== binding.label)
+    encoder.classList.remove("centred", "cleared");
   input.disabled = Boolean(binding.disabled);
   input.step = binding.step ?? 0.01;
   input.value = binding.value;
@@ -1466,11 +1470,10 @@ function renderKnob(index) {
       : (binding.intensity ?? binding.value);
   const color =
     index === 9 && filter !== 0.5 ? "#b6daf8" : (binding.color ?? "#f4f3e9");
-  led.style.setProperty("--led", color);
-  dial.style.setProperty("--led", color);
-  led.style.setProperty(
+  encoder.style.setProperty("--led", color);
+  encoder.style.setProperty(
     "--light",
-    binding.disabled ? 0.08 : 0.23 + intensity * 0.77,
+    binding.disabled ? 0.08 : 0.4 + intensity * 0.6,
   );
 }
 
@@ -1880,6 +1883,7 @@ for (let index = 0; index < 32; index++) {
   cell.setAttribute("role", "gridcell");
   const pad = document.createElement("button");
   pad.type = "button";
+  pad.append(document.createElement("span"));
   pad.addEventListener("focus", () => {
     pads[focusedPad].tabIndex = -1;
     focusedPad = index;
@@ -2095,7 +2099,8 @@ function paintPad(
 ) {
   const pad = pads[index];
   pad.className = `pad ${style}`;
-  pad.textContent = text;
+  pad.firstElementChild.textContent = text;
+  pad.title = label;
   pad.setAttribute("aria-label", label);
   if (pressed === undefined) pad.removeAttribute("aria-pressed");
   else pad.setAttribute("aria-pressed", pressed);
