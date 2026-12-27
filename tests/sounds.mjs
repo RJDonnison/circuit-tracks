@@ -13,7 +13,7 @@ import {
   upgradeSoundMacros,
 } from "../site/sounds.js";
 import { demoNames, demoProject, soundManifest } from "../site/library.js";
-import { validProject } from "../site/projects.js";
+import { decodeSong, encodeSong, validProject } from "../site/projects.js";
 import { sampleBuffer } from "../site/samples.js";
 import { newSession } from "../site/sequencer.js";
 
@@ -163,6 +163,28 @@ assert(validProject(project));
 assert.deepEqual(
   Array.from(sampleBuffer(context, imported).getChannelData(0)),
   [-1, 32767 / 32768],
+);
+const shareable = {
+  ...project,
+  players: [emptyPlayer, { ...emptyPlayer, clip: null }],
+};
+const songCode = await encodeSong({ ...shareable, slot: "42" });
+assert.match(songCode, /^[A-Za-z0-9_-]+$/);
+assert.deepEqual(await decodeSong(songCode), shareable);
+await assert.rejects(decodeSong("not/gzip"));
+await assert.rejects(decodeSong("A".repeat(16_001)));
+await assert.rejects(
+  decodeSong(await encodeSong({ ...shareable, version: 2 })),
+);
+await assert.rejects(
+  encodeSong({
+    ...shareable,
+    players: [
+      { ...emptyPlayer, clip: { name: "Audio", file: new Blob(["audio"]) } },
+      emptyPlayer,
+    ],
+  }),
+  /Share a backup/,
 );
 project.samples[0] = { ...imported, pcm: "AIAH" };
 assert(!validProject(project));

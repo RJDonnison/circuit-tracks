@@ -246,6 +246,57 @@ export const readProject = (key) => access(key);
 export const writeProject = (key, project) => access(key, project);
 export const deleteProject = (key) => access(key, null);
 
+const maxSongCode = 16_000;
+const maxSongBytes = 2_000_000;
+
+export async function encodeSong({ slot, players, ...project }) {
+  if (players?.some(({ clip }) => clip))
+    throw new Error("This song has audio clips. Share a backup from Help.");
+  const blob = new Blob([JSON.stringify({ ...project, players })]);
+  if (blob.size > maxSongBytes)
+    throw new Error(
+      "This song is too large for a link. Share a backup from Help.",
+    );
+  const gzip = blob.stream().pipeThrough(new CompressionStream("gzip"));
+  const bytes = new Uint8Array(await new Response(gzip).arrayBuffer());
+  if (bytes.length > (maxSongCode * 3) / 4)
+    throw new Error(
+      "This song is too large for a link. Share a backup from Help.",
+    );
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+}
+
+export async function decodeSong(code) {
+  if (code.length > maxSongCode || !/^[A-Za-z0-9_-]+$/.test(code))
+    throw new Error("Invalid song link.");
+  const bytes = Uint8Array.from(
+    atob(code.replaceAll("-", "+").replaceAll("_", "/")),
+    (char) => char.charCodeAt(0),
+  );
+  const reader = new Blob([bytes])
+    .stream()
+    .pipeThrough(new DecompressionStream("gzip"))
+    .getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxSongBytes) {
+      await reader.cancel();
+      throw new Error("Song link is too large.");
+    }
+    chunks.push(value);
+  }
+  const project = JSON.parse(await new Blob(chunks).text());
+  if (!validProject(project)) throw new Error("Invalid song link.");
+  return project;
+}
+
 const maxClipEncoding = Math.ceil(maxClipBytes / 3) * 4;
 
 export async function backupBlob(project) {

@@ -70,6 +70,9 @@
             </svg>
             Sounds
           </button>
+          <button type="button" id="share-song" aria-haspopup="dialog">
+            Share
+          </button>
           <button
             type="button"
             id="help-tool"
@@ -380,7 +383,7 @@
       </div>
       <dialog
         id="confirm-change"
-        class="tool-panel"
+        class="tool-panel session-dialog"
         aria-labelledby="confirm-heading"
         aria-describedby="confirm-message"
       >
@@ -389,6 +392,25 @@
         <form method="dialog" class="session-actions">
           <button value="cancel" autofocus>Cancel</button>
           <button value="apply" class="tool-primary"></button>
+        </form>
+      </dialog>
+      <dialog
+        id="share-dialog"
+        class="tool-panel session-dialog"
+        aria-labelledby="share-heading"
+        aria-describedby="share-status"
+      >
+        <h2 id="share-heading">Share song</h2>
+        <p id="share-status" role="status"></p>
+        <label id="share-link-field" hidden>
+          Song link
+          <input id="share-link" type="text" readonly spellcheck="false" />
+        </label>
+        <form method="dialog" class="session-actions">
+          <button autofocus>Done</button>
+          <button type="button" id="copy-song" class="tool-primary" hidden>
+            Copy link
+          </button>
         </form>
       </dialog>
     </main>

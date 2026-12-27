@@ -5,8 +5,10 @@ import { customSampleCount, importSample } from "./samples.js";
 import { defaultChannel, defaultEffects, roomNames } from "./mix.js";
 import {
   backupBlob,
+  decodeSong,
   deleteProject,
   download,
+  encodeSong,
   readBackup,
   projectSlots,
   readProject,
@@ -734,7 +736,7 @@ function chooseMode(next, page = 0) {
   copySource = null;
   soundPage = page;
   if (next === "Projects") {
-    projectPage = Math.floor((currentProject - 1) / 32);
+    projectPage = currentProject > 32 ? 1 : 0;
     void refreshSlots();
   }
   render();
@@ -2995,7 +2997,7 @@ async function confirmProjectLoad(title, action, status) {
 function selectPack(index) {
   if (pack !== index) {
     audio?.selectPack(index);
-    currentProject = 1;
+    if (currentProject) currentProject = 1;
     projectColor = defaultProjectColor;
     cancelQueuedProject();
   }
@@ -3110,7 +3112,7 @@ function restoreProject(project, { time, resume = false } = {}) {
   if (!state.bipolarFilter) filter /= 2;
   swing = state.swing ?? 50;
   if (playing) bpm = previousBpm;
-  if (/^(?:[1-9]|[1-5][0-9]|6[0-4])$/.test(state.slot))
+  if (/^(?:[0-9]|[1-5][0-9]|6[0-4])$/.test(state.slot))
     currentProject = Number(state.slot);
   bpm = Math.min(240, Math.max(40, bpm));
   document.querySelector("#bpm").textContent = bpm;
@@ -3155,19 +3157,26 @@ function cancelSave() {
 
 async function saveSlot(slot = currentProject) {
   if (projectBusy) return;
-  const key = slotKey(slot);
   if (!pendingSave) {
     clearSaveFlash();
     pendingSave = true;
     saveColor = projectColor;
-    render();
+    if (!slot && mode !== "Projects") chooseMode("Projects");
+    else render();
     report(
-      mode === "Projects"
-        ? `Press Save again for slot ${slot}, or choose another pad. Macro 1 sets the colour.`
-        : `Press Save again for slot ${slot}. Macro 1 sets the colour.`,
+      !slot
+        ? "Pick a project pad to save this song. Macro 1 sets the colour."
+        : mode === "Projects"
+          ? `Press Save again for slot ${slot}, or choose another pad. Macro 1 sets the colour.`
+          : `Press Save again for slot ${slot}. Macro 1 sets the colour.`,
     );
     return;
   }
+  if (!slot) {
+    report("Pick a project pad to save this song.");
+    return;
+  }
+  const key = slotKey(slot);
   projectBusy = true;
   try {
     const state = { ...snapshot(), slot: String(slot), color: saveColor };
@@ -3241,6 +3250,111 @@ function loadProjectSlot(slot, state, options) {
   restoreProject({ ...state, slot: String(slot) }, options);
   report(`Loaded project ${slot}.`);
   void saveRecovery();
+}
+
+const songHash = "#song=v1.";
+const shareDialog = document.querySelector("#share-dialog");
+const shareHeading = document.querySelector("#share-heading");
+const shareStatus = document.querySelector("#share-status");
+const shareField = document.querySelector("#share-link-field");
+const shareLink = document.querySelector("#share-link");
+const copySong = document.querySelector("#copy-song");
+let shareRequest;
+
+function showShareDialog(heading, message) {
+  shareRequest = undefined;
+  shareHeading.textContent = heading;
+  shareStatus.textContent = message;
+  shareField.hidden = copySong.hidden = true;
+  shareLink.value = "";
+  if (!shareDialog.open) shareDialog.showModal();
+}
+
+document.querySelector("#share-song").addEventListener("click", async () => {
+  showShareDialog("Share song", "Making a link…");
+  const request = encodeSong(snapshot());
+  shareRequest = request;
+  try {
+    const code = await request;
+    if (!shareDialog.open || shareRequest !== request) return;
+    const url = new URL(".", import.meta.url);
+    url.hash = songHash + code;
+    shareLink.value = url.href;
+    shareField.hidden = copySong.hidden = false;
+    shareStatus.textContent =
+      "Anyone with the link can open and edit a copy of this song.";
+  } catch (error) {
+    if (!shareDialog.open || shareRequest !== request) return;
+    shareStatus.textContent = error.message.startsWith("This song")
+      ? error.message
+      : "Could not make a link. Share a backup from Help.";
+  }
+});
+
+copySong.addEventListener("click", async () => {
+  const request = shareRequest;
+  try {
+    await navigator.clipboard.writeText(shareLink.value);
+    if (shareDialog.open && shareRequest === request)
+      shareStatus.textContent = "Link copied.";
+  } catch {
+    if (!shareDialog.open || shareRequest !== request) return;
+    shareLink.focus();
+    shareLink.select();
+    shareStatus.textContent = "Copy the selected link to share it.";
+  }
+});
+
+async function openSharedSong() {
+  const hash = location.hash;
+  if (projectBusy || !hash.startsWith("#song=")) return;
+  projectBusy = true;
+  try {
+    if (!hash.startsWith(songHash)) throw new Error("Unknown link format.");
+    const project = await decodeSong(hash.slice(songHash.length));
+    if (!Object.hasOwn(scales, project.scaleName))
+      throw new Error("Invalid song scale.");
+    if (location.hash !== hash) return;
+    if (capture.busy || starting) {
+      showShareDialog(
+        "Song link unavailable",
+        capture.busy
+          ? "Finish or cancel the WAV recording, then reopen the link."
+          : "Wait for playback to start, then reopen the link.",
+      );
+      return;
+    }
+    if (shareDialog.open) shareDialog.close();
+    if (
+      !(await confirmChange(
+        "Open shared song?",
+        "This replaces your current session. Saved projects stay unchanged. To keep a copy, press Save and choose a project pad.",
+        "Open song",
+      )) ||
+      location.hash !== hash
+    )
+      return;
+    releaseInputs();
+    if (recording) toggleRecord();
+    if (transport?.timer) transport.stop();
+    clearSaveFlash();
+    restoreProject({ ...project, slot: "0" });
+    chooseMode("Note");
+    await saveRecovery();
+  } catch {
+    if (location.hash === hash)
+      showShareDialog(
+        "Song link unavailable",
+        "This song link is invalid or incomplete. Ask for a new link.",
+      );
+  } finally {
+    projectBusy = false;
+    if (location.hash === hash) {
+      const url = new URL(location.href);
+      url.hash = "";
+      history.replaceState(history.state, "", url);
+    } else void openSharedSong();
+  }
 }
 
 async function pressSlot(slot) {
@@ -3436,6 +3550,11 @@ const recoveryReady = readProject("recovery")
   .finally(() => {
     main.inert = false;
   });
+void recoveryReady.then(openSharedSong);
+window.addEventListener(
+  "hashchange",
+  () => void recoveryReady.then(openSharedSong),
+);
 
 const exportButton = document.querySelector("#render-wav");
 const exportStatus = document.querySelector("#export-status");

@@ -464,17 +464,30 @@ html:has(.session-bar [data-state]:not([data-state="idle"])) { scroll-padding-to
 .sample-number { color: var(--quiet); }
 .sample-slots button { min-width: 4.75rem; }
 .readout { max-width: 75%; text-align: end; }
-#confirm-change {
+.session-dialog {
   width: min(100% - 32px, 26rem);
   border: 1px solid #55594d;
   border-radius: 8px;
   background: #202321;
   padding: 1.25rem;
   overflow-wrap: anywhere;
+  overscroll-behavior: contain;
 }
-#confirm-change::backdrop { background: #080907b8; }
-#confirm-change h2 { margin: 0 0 .5rem; font-size: 1.125rem; }
-#confirm-change form { display: flex; flex-wrap: wrap; justify-content: end; gap: .5rem; margin-top: 1rem; }
+.session-dialog::backdrop { background: #080907b8; }
+.session-dialog h2 { margin: 0 0 .5rem; font-size: 1.125rem; }
+.session-dialog form { justify-content: end; margin-top: 1rem; }
+#share-link-field { display: grid; gap: .35rem; margin-top: .75rem; }
+#share-link {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: .5rem;
+  border: 1px solid #929986;
+  border-radius: 4px;
+  font: inherit;
+  color: inherit;
+  background: #161815;
+}
 [hidden] { display: none !important; }
 @media (min-width: 1240px) {
   .workspace {
