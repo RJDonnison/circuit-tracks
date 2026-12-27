@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { demoProject } from "../site/library.js";
-import { encodeSong } from "../site/projects.js";
+import { decodeSong, encodeSong } from "../site/projects.js";
 
 const url = process.argv[2];
 assert(url, "Usage: node tests/share-ui.mjs http://127.0.0.1:8000/");
@@ -106,6 +106,45 @@ try {
   assert(await play.isDisabled());
   await listener.goto(editUrl);
   await listener.getByRole("heading", { name: "Open shared song?" }).waitFor();
+  await listener.getByRole("button", { name: "Open song", exact: true }).tap();
+  await listener.waitForURL(url);
+  await listener.keyboard.press("p");
+  await listener.getByText("Playing. Press Play again to stop.").waitFor();
+  await listener.keyboard.press("t");
+  await listener.getByRole("button", { name: "Chain patterns" }).tap();
+  await listener.getByRole("button", { name: /Synth 1 pattern 1$/ }).tap();
+  await listener.getByRole("button", { name: /Synth 1 pattern 3$/ }).tap();
+  await listener.getByRole("button", { name: "Share", exact: true }).tap();
+  const updatedLink = listener.getByRole("textbox", { name: "Song link" });
+  await updatedLink.waitFor();
+  const patternUrl = await updatedLink.inputValue();
+  await listener.getByRole("radio", { name: /Editable copy/ }).tap();
+  const patternEditUrl = await updatedLink.inputValue();
+  await listener.goto(patternUrl);
+  await listener.locator("#listen-play:enabled").waitFor();
+  assert.equal(
+    await listener.locator("#listen-details").textContent(),
+    "113 BPM · Current patterns",
+  );
+  const expectedDuration = (3 * 16 * 15) / song.bpm + 3;
+  const duration = await audio.evaluate((element) => element.duration);
+  assert(Math.abs(duration - expectedDuration) < 0.01);
+  const shared = await decodeSong(
+    new URL(patternEditUrl).hash.slice("#song=v1.".length),
+  );
+  assert.deepEqual(shared.sceneChain, []);
+  assert.deepEqual(shared.parts[0].chain, [0, 1, 2]);
+  assert.deepEqual(shared.scenes, song.scenes);
+  await listener.goto(patternEditUrl);
+  await listener.getByRole("button", { name: "Open song", exact: true }).tap();
+  await listener.waitForURL(url);
+  await listener.keyboard.press("t");
+  assert.equal(
+    await listener
+      .getByRole("button", { name: /Synth 1 pattern 3$/ })
+      .getAttribute("aria-pressed"),
+    "true",
+  );
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

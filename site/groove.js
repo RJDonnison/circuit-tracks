@@ -722,6 +722,14 @@ function chainPatterns(target, from, to) {
     { length: Math.abs(to - from) + 1 },
     (_, offset) => Math.min(from, to) + offset,
   );
+  if (sceneChain.length) {
+    sceneChain = [];
+    if (transport) {
+      transport.afterCycle = null;
+      if (queuedScene !== null) transport.boundary = null;
+    }
+    queuedScene = null;
+  }
   if (transport?.timer) part.queued = chain;
   else part.chain = chain;
   slots[target] = chain[0];
