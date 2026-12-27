@@ -187,8 +187,8 @@ h1 { font-size: clamp(1.5rem, 4vw, 2.75rem); line-height: 1.05; letter-spacing: 
   rotate: var(--angle, 0deg);
   border-radius: 25%;
   background: var(--led);
-  box-shadow: 0 0 0 1px #111b, 0 0 .5cqw var(--led), 0 0 1.2cqw var(--led);
-  opacity: calc(.8 + var(--light) * .2);
+  box-shadow: 0 0 0 1px #111b;
+  opacity: calc(.3 + var(--light) * .2);
 }
 .encoder:has(input:disabled) .dial::after { opacity: .22; box-shadow: none; }
 .dial-led {
@@ -275,6 +275,8 @@ h1 { font-size: clamp(1.5rem, 4vw, 2.75rem); line-height: 1.05; letter-spacing: 
   pointer-events: none;
 }
 .pad.step { background: #244052; }
+.pad.tempo-blue { background: #68baff; }
+.pad.tempo-white { background: #f8f7e9; }
 .pad.hit { color: #14222b; background: #97d8e9; }
 .pad.note { color: #151813; background: var(--track); }
 .pad.root { background: color-mix(in srgb, var(--track) 63%, white); }

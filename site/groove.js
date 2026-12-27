@@ -128,6 +128,8 @@ const colors = [
   "#8cdae0",
 ];
 const modes = {
+  Tempo:
+    "Dial 1 sets BPM, 2 sets swing and 5 sets click volume. Press Tempo again to return.",
   Note: "Steps above, notes or samples below. Use Hold pad to keep a step or sample selected while editing.",
   Mixer:
     "Top row mutes playback. Use ▼ for pan or ▲ for levels (0–127). Drag a dial, or click its top or bottom to adjust.",
@@ -206,6 +208,7 @@ let stickyShift = false;
 let stickyShiftEnabled = true;
 let dimPads = false;
 let setupReturn = null;
+let tempoReturn;
 const shiftKeys = new Set();
 let fixed = false;
 let viewLock = false;
@@ -642,7 +645,6 @@ function sampleName(index) {
 
 function chooseMode(next, page = 0) {
   dropHold();
-  if (!tempoField.hidden) showTempo(false);
   mode = next;
   if (next === "Sidechain" && track < 4) sidePage = Math.floor(track / 2);
   copySource = null;
@@ -1246,7 +1248,10 @@ for (const [index, label] of [
     if (drag?.id !== event.pointerId || drag.moved) return;
     const { top, height } = dial.getBoundingClientRect();
     const position = (event.clientY - top) / height;
-    const nudge = tempoField.hidden ? 0.05 : 0.005;
+    const nudge =
+      mode === "Tempo" && (index === 1 || index === 2)
+        ? Number(input.step)
+        : 0.05;
     if (position >= 0 && position < 0.4) adjust(drag.value + nudge);
     if (position > 0.6 && position <= 1) adjust(drag.value - nudge);
   });
@@ -1335,11 +1340,13 @@ function knob(index) {
   const number = index - 1;
   const unused = { label: `${index} —`, value: 0, disabled: true, set() {} };
   if (mode === "Setup") return unused;
-  if (!tempoField.hidden) {
+  if (mode === "Tempo") {
     if (number === 0)
       return {
         label: "Tempo",
         color: "#94baf2",
+        readout: bpm,
+        text: `${bpm} BPM`,
         value: (bpm - 40) / 200,
         step: 0.005,
         set: (value) => setTempo(Math.round(40 + value * 200)),
@@ -1348,8 +1355,10 @@ function knob(index) {
       return {
         label: "Swing",
         color: "#edbd7c",
+        readout: `${swing}%`,
+        text: `${swing}%`,
         value: (swing - 20) / 60,
-        step: 0.005,
+        step: 1 / 60,
         set: (value) => setSwing(Math.round(20 + value * 60)),
       };
     if (number === 4)
@@ -1491,8 +1500,6 @@ function renderKnob(index) {
   readout.textContent = binding.readout ?? "";
   if (index === 9) describeFilter(input);
   else if (binding.text) input.setAttribute("aria-valuetext", binding.text);
-  else if (!tempoField.hidden && index > 0 && index < 3)
-    input.setAttribute("aria-valuetext", `${index === 1 ? bpm : swing}`);
   else input.removeAttribute("aria-valuetext");
   dial.style.setProperty("--angle", `${input.valueAsNumber * 270 - 135}deg`);
   const intensity =
@@ -1556,7 +1563,7 @@ control(utility, "Step page 1–16", "1–16", () => {
   }
   render();
 });
-const tempoButton = control(
+control(
   utility,
   "Tempo",
   "Tempo",
@@ -1575,7 +1582,11 @@ const tempoButton = control(
       } else report("Tap Tempo at least three times.");
       return;
     }
-    showTempo(tempoField.hidden);
+    if (mode === "Tempo") chooseMode(tempoReturn.view, tempoReturn.page);
+    else {
+      tempoReturn = { view: mode, page: soundPage };
+      chooseMode("Tempo");
+    }
   },
   "Tap",
 );
@@ -1829,6 +1840,7 @@ momentaryControl(
 );
 
 for (const [name, view] of [
+  ["Tempo", "Tempo"],
   ["Preset", "Preset"],
   ["Note", "Note"],
   ["Velocity", "Velocity"],
@@ -1844,12 +1856,11 @@ for (const [name, view] of [
     const previous = mode;
     const previousSoundPage = soundPage;
     if (previous === view || shifted) return;
+    if (view === "Tempo") tempoReturn = { view: mode, page: soundPage };
     chooseMode(view);
     return () => {
       if (mode !== view) return;
-      chooseMode(previous);
-      soundPage = previousSoundPage;
-      render();
+      chooseMode(previous, previousSoundPage);
     };
   });
 }
@@ -2180,6 +2191,8 @@ function render() {
   cancelSaveButton.hidden = !pendingSave;
   syncToolButtons();
   setActive("Projects", mode === "Projects" || mode === "Packs");
+  tempoField.hidden = mode !== "Tempo";
+  setActive("Tempo", mode === "Tempo");
   setActive("Note", mode === "Note" || mode === "Expanded");
   setActive("Preset", mode === "Preset" || mode === "Sample Flip");
   setActive("Mixer", mode === "Mixer");
@@ -2263,7 +2276,21 @@ function render() {
   encoders.forEach((_, index) => renderKnob(index));
   for (let index = 0; index < 32; index++) {
     const pad = pads[index];
-    if (mode === "Preset" || (mode === "Sample Flip" && index >= 16)) {
+    if (mode === "Tempo") {
+      const column = index % 8;
+      const place = column < 2 ? 100 : column < 5 ? 10 : 1;
+      const digit = Math.floor(Math.round(bpm) / place) % 10;
+      const lit =
+        (place !== 100 || digit !== 0) &&
+        tempoDigits[digit][Math.floor(index / 8)][(column + 1) % 3] === "1";
+      paintPad(
+        index,
+        "",
+        `${bpm} BPM`,
+        lit ? (place === 10 ? "tempo-white" : "tempo-blue") : "dim",
+        { disabled: true },
+      );
+    } else if (mode === "Preset" || (mode === "Sample Flip" && index >= 16)) {
       const flip = mode === "Sample Flip";
       const choice = soundPage * soundPageSize() + (flip ? index - 16 : index);
       const name = part.patch ? patchName(choice, pack) : sampleName(choice);
@@ -2613,19 +2640,25 @@ function renderMixPanel() {
 const tempo = document.querySelector("#tempo");
 const swingField = document.querySelector("#swing");
 const tempoField = document.querySelector("#tempo-field");
-tempoButton.setAttribute("aria-controls", "tempo-field");
-tempoButton.setAttribute("aria-expanded", "false");
-
-function showTempo(open) {
-  tempoField.hidden = !open;
-  tempoButton.setAttribute("aria-expanded", open);
-  encoders.forEach((_, index) => renderKnob(index));
-}
+controls.get("Tempo").setAttribute("aria-controls", "tempo-field");
+const tempoDigits = [
+  ["111", "101", "101", "111"],
+  ["010", "010", "010", "010"],
+  ["011", "001", "010", "011"],
+  ["111", "011", "001", "111"],
+  ["100", "101", "111", "001"],
+  ["011", "010", "001", "011"],
+  ["010", "010", "011", "011"],
+  ["011", "001", "001", "001"],
+  ["111", "111", "101", "111"],
+  ["011", "011", "001", "001"],
+];
 
 function setSwing(value) {
   swing = value;
-  swingField.value = value;
+  if (swingField.valueAsNumber !== swing) swingField.value = swing;
   if (transport) transport.swing = value;
+  renderKnob(2);
 }
 
 function setTempo(value) {
@@ -2634,6 +2667,7 @@ function setTempo(value) {
   document.querySelector("#bpm").textContent = bpm;
   if (transport) transport.bpm = bpm;
   audio?.mix.setEffects(effects, bpm);
+  if (mode === "Tempo") render();
 }
 tempo.addEventListener("input", () => {
   if (tempo.value && tempo.validity.valid) setTempo(tempo.valueAsNumber);
@@ -2643,8 +2677,7 @@ tempo.addEventListener("change", () => {
 });
 swingField.addEventListener("input", () => {
   if (!swingField.value || !swingField.validity.valid) return;
-  swing = swingField.valueAsNumber;
-  if (transport) transport.swing = swing;
+  setSwing(swingField.valueAsNumber);
 });
 swingField.addEventListener("change", () => {
   if (!swingField.value || !swingField.validity.valid) swingField.value = swing;
@@ -2652,8 +2685,8 @@ swingField.addEventListener("change", () => {
 tempoField.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && !event.defaultPrevented) {
     event.preventDefault();
-    showTempo(false);
-    tempoButton.focus();
+    chooseMode(tempoReturn.view, tempoReturn.page);
+    controls.get("Tempo").focus();
   }
 });
 
