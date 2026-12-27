@@ -195,7 +195,7 @@ function open() {
   return database;
 }
 
-async function access(key, value) {
+async function access(key, value, { slot, clear = false } = {}) {
   const db = await open();
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(
@@ -204,17 +204,16 @@ async function access(key, value) {
     );
     const store = transaction.objectStore("projects");
     const request =
-      value === undefined
-        ? store.get(key)
-        : value === null
-          ? store.delete(key)
-          : store.put(value, key);
-    if (value === null || (value?.color !== undefined && key !== "recovery")) {
+      value === undefined ? store.get(key) : store.put(value, key);
+    if (clear) store.delete(slot);
+    else if (slot) store.put(value, slot);
+    const colorKey = slot ?? (key === "recovery" ? null : key);
+    if (colorKey && (clear || value?.color !== undefined)) {
       const colors = store.get("slot-colors");
       colors.onsuccess = () => {
         const next = { ...colors.result };
-        if (value === null) delete next[key];
-        else next[key] = value.color;
+        if (clear) delete next[colorKey];
+        else next[colorKey] = value.color;
         store.put(next, "slot-colors");
       };
     }
@@ -244,7 +243,10 @@ export async function projectSlots() {
 
 export const readProject = (key) => access(key);
 export const writeProject = (key, project) => access(key, project);
-export const deleteProject = (key) => access(key, null);
+export const deleteProject = (slot, draft) =>
+  access("recovery", draft, { slot, clear: true });
+export const writeRecovery = (project, slot) =>
+  access("recovery", project, { slot });
 
 const maxSongCode = 16_000;
 const maxSongBytes = 2_000_000;

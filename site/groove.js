@@ -15,6 +15,7 @@ import {
   validProject,
   wav,
   writeProject,
+  writeRecovery,
 } from "./projects.js";
 import {
   drumMacros,
@@ -233,6 +234,7 @@ let samplePage = 0;
 let sidePage = 0;
 let projectPage = 0;
 let currentProject = 1;
+const projectReadout = document.querySelector("#readout-project");
 let queuedProject = null;
 let savedSlots = new Map();
 let mixPan = false;
@@ -787,6 +789,7 @@ function chainPatterns(target, from, to) {
   report(
     `${tracks[target]} · ${chain.map((value) => value + 1).join(" → ")}${transport?.timer ? " queued" : ""}`,
   );
+  recoverSoon();
 }
 
 function sameFamily(one, other) {
@@ -1658,7 +1661,10 @@ function arrow(direction) {
   } else if (mode === "Sidechain") sidePage = direction > 0 ? 1 : 0;
   else if (mode === "Patterns") patternPage = direction > 0 ? 1 : 0;
   else if (mode === "Projects") projectPage = direction > 0 ? 1 : 0;
-  else octave = Math.max(-3, Math.min(2, octave + direction));
+  else {
+    octave = Math.max(-3, Math.min(2, octave + direction));
+    recoverSoon();
+  }
   render();
 }
 control(utility, "Octave down", "▼", () => arrow(-1));
@@ -2471,6 +2477,7 @@ function render() {
             : mode;
   document.querySelector("#readout-view").textContent =
     `${tracks[track]} / ${context} · P${slots[track] + 1}`;
+  renderProjectStatus();
   encoders.forEach((_, index) => renderKnob(index));
   for (let index = 0; index < 32; index++) {
     const pad = pads[index];
@@ -2957,6 +2964,20 @@ let savedProjectFlash = false;
 let saveFlash;
 let projectBusy = false;
 let recoveryTimer;
+let projectAutosave = {};
+
+function renderProjectStatus() {
+  const status = projectAutosave.status ?? "Auto-save";
+  const label = currentProject
+    ? `Project ${String(currentProject).padStart(2, "0")} · ${status}`
+    : "Draft · Pick a slot to save";
+  if (projectReadout.textContent !== label) projectReadout.textContent = label;
+  projectReadout.dataset.state = status;
+}
+
+function resetAutosave(project = snapshot()) {
+  projectAutosave = { saved: JSON.stringify(project) };
+}
 
 function confirmChange(title, message, action) {
   changeHeading.textContent = title;
@@ -2997,7 +3018,7 @@ async function confirmProjectLoad(title, action, status) {
 function selectPack(index) {
   if (pack !== index) {
     audio?.selectPack(index);
-    if (currentProject) currentProject = 1;
+    currentProject = 0;
     projectColor = defaultProjectColor;
     cancelQueuedProject();
   }
@@ -3015,10 +3036,12 @@ function changePack(nextPack) {
   demoStatus.textContent = "";
   if (captureBlocksChange((message) => (packStatus.textContent = message)))
     return;
+  flushRecovery();
   const synths = parts.filter((part) => part.patch);
   const factory = synths.filter((part) => hasFactoryPatch(part, pack));
   selectPack(nextPack);
   for (const part of factory) setTrackPreset(part, part.preset);
+  resetAutosave();
   packStatus.textContent =
     factory.length < synths.length ? "Edited patches kept." : "";
   render();
@@ -3039,7 +3062,7 @@ async function loadDemo(demo) {
       ))
     )
       return;
-    restoreProject(demoProject(pack, demo));
+    restoreProject({ ...demoProject(pack, demo), slot: "0" });
     status(`Loaded ${demoNames[demo]}.`);
     await saveRecovery();
   } catch {
@@ -3065,7 +3088,11 @@ function snapshot() {
     octave,
     scaleName,
     root,
-    parts: parts.map((part) => ({ ...part, queued: null })),
+    parts: parts.map((part) => ({
+      ...part,
+      chain: part.queued ?? part.chain,
+      queued: null,
+    })),
     channels,
     effects,
     scenes,
@@ -3081,6 +3108,7 @@ function restoreProject(project, { time, resume = false } = {}) {
   }
   const playing = Boolean(transport?.timer);
   finishRecordedNotes();
+  flushRecovery();
   const previousBpm = bpm;
   cancelQueuedProject();
   if (playing && time === undefined) transport.stop();
@@ -3135,6 +3163,7 @@ function restoreProject(project, { time, resume = false } = {}) {
     }
     if (time === undefined) transport.start(resume, resume);
   }
+  resetAutosave();
   render();
 }
 
@@ -3183,6 +3212,7 @@ async function saveSlot(slot = currentProject) {
     await writeProject(key, state);
     currentProject = slot;
     projectColor = state.color;
+    resetAutosave(state);
     savedSlots.set(key, state.color);
     pendingSave = false;
     savedProjectFlash = true;
@@ -3193,7 +3223,7 @@ async function saveSlot(slot = currentProject) {
       if (mode === "Projects") render();
     }, 1100);
     report(`Saved to slot ${slot}.`);
-    await saveRecovery();
+    await saveRecovery(true);
   } catch {
     report("Could not save. Download a backup from Help to keep your changes.");
   } finally {
@@ -3364,18 +3394,27 @@ async function pressSlot(slot) {
     const key = slotKey(slot);
     if (slot !== currentProject || !savedSlots.has(key)) return;
     projectBusy = true;
+    projectAutosave.deleting = true;
     try {
-      await deleteProject(key);
-      savedSlots.delete(key);
-      projectColor = defaultProjectColor;
-      report(
-        `Project ${slot} cleared. Press Save twice to store the current session again.`,
+      await deleteProject(
+        key,
+        recoveryState({
+          ...snapshot(),
+          slot: "0",
+          color: defaultProjectColor,
+        }),
       );
+      savedSlots.delete(key);
+      currentProject = 0;
+      projectColor = defaultProjectColor;
+      resetAutosave();
+      report(`Project ${slot} cleared. The current session is now a draft.`);
       void saveRecovery();
     } catch {
       report(`Could not clear project ${slot}.`);
     } finally {
       projectBusy = false;
+      projectAutosave.deleting = false;
       clearing = heldClear;
       render();
     }
@@ -3385,6 +3424,7 @@ async function pressSlot(slot) {
   projectBusy = true;
   const immediate = shifted;
   try {
+    await flushRecovery();
     const state = (await readProject(slotKey(slot))) ?? emptyProject();
     if (!validProject(state) || !Object.hasOwn(scales, state.scaleName))
       throw new Error("Invalid Groove project.");
@@ -3440,7 +3480,7 @@ restoreFile.addEventListener("change", async (event) => {
       ))
     )
       return;
-    restoreProject(project);
+    restoreProject({ ...project, slot: "0" });
     await saveRecovery();
     projectStatus("Backup restored. Save to a slot to keep a copy.");
   } catch {
@@ -3452,6 +3492,7 @@ restoreFile.addEventListener("change", async (event) => {
 
 const recoveryKey = `groove:recovery:${new URL(".", import.meta.url).pathname}`;
 let recoveryRevision = 0;
+let interruptedAutosave = false;
 
 function pendingRecovery(project) {
   try {
@@ -3471,22 +3512,44 @@ function pendingRecovery(project) {
         };
       },
     );
-    return validProject(pending) ? pending : project;
+    if (!validProject(pending)) return project;
+    interruptedAutosave = pending.autosave === true;
+    return pending;
   } catch {
     return project;
   }
 }
 
-async function saveRecovery() {
+function recoveryState(project) {
+  recoveryRevision = Math.max(Date.now(), recoveryRevision + 1);
+  return { ...project, recoveryRevision };
+}
+
+async function saveRecovery(autosave = false) {
+  const session = projectAutosave;
+  if (session.deleting) return false;
   clearTimeout(recoveryTimer);
   recoveryTimer = undefined;
   const project = snapshot();
-  recoveryRevision = Math.max(Date.now(), recoveryRevision + 1);
-  const state = { ...project, recoveryRevision };
+  const state = recoveryState(project);
+  const signature = autosave && currentProject ? JSON.stringify(project) : null;
+  const key =
+    signature !== null &&
+    (signature !== session.saved ||
+      session.writing ||
+      session.status === "Save failed")
+      ? slotKey(currentProject)
+      : undefined;
+  if (key) {
+    session.writing = state.recoveryRevision;
+    session.status = "Saving…";
+    renderProjectStatus();
+  }
   let pending;
   try {
     pending = JSON.stringify({
       ...state,
+      autosave: Boolean(key),
       players: state.players?.map(({ clip, ...settings }) => ({
         ...settings,
         name: clip?.name,
@@ -3498,10 +3561,23 @@ async function saveRecovery() {
     pending = undefined;
   }
   try {
-    await writeProject("recovery", state);
+    await writeRecovery(state, key);
   } catch {
+    if (key && session.writing === state.recoveryRevision) {
+      session.writing = undefined;
+      session.status = "Save failed";
+      renderProjectStatus();
+    }
     projectStatus("Session recovery could not be saved. Download a backup.");
     return false;
+  }
+  if (key && session.writing === state.recoveryRevision) {
+    session.writing = undefined;
+    session.saved = signature;
+    session.status = "Saved";
+    savedSlots.set(key, project.color);
+    if (mode === "Projects") render();
+    else renderProjectStatus();
   }
   try {
     if (pending && sessionStorage.getItem(recoveryKey) === pending)
@@ -3513,16 +3589,16 @@ async function saveRecovery() {
 function recoverSoon(event) {
   if (event?.type === "input") {
     clearTimeout(recoveryTimer);
-    recoveryTimer = setTimeout(saveRecovery, 120);
+    recoveryTimer = setTimeout(() => void saveRecovery(true), 120);
   } else {
-    void saveRecovery();
+    void saveRecovery(true);
   }
 }
 for (const event of ["click", "input", "change"]) {
   main.addEventListener(event, recoverSoon);
 }
 function flushRecovery() {
-  if (recoveryTimer !== undefined) void saveRecovery();
+  if (recoveryTimer !== undefined) return saveRecovery(true);
 }
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) flushRecovery();
@@ -3534,16 +3610,25 @@ const recoveryReady = readProject("recovery")
     if (!pending) throw error;
     return pending;
   })
-  .then((project) => {
+  .then(async (project) => {
     if (project) {
       recoveryRevision = project.recoveryRevision ?? 0;
       restoreProject(project);
+      if (interruptedAutosave) {
+        projectAutosave.saved = undefined;
+        await saveRecovery(true);
+      }
       projectMessage.textContent = "Recovered the last session.";
     } else {
+      const saved = await readProject(slotKey(currentProject));
+      if (saved) restoreProject({ ...saved, slot: String(currentProject) });
+      else resetAutosave();
       changeTrack(4);
     }
   })
   .catch(() => {
+    currentProject = 0;
+    resetAutosave();
     changeTrack(4);
     projectMessage.textContent = "Local recovery is unavailable.";
   })
@@ -3709,7 +3794,7 @@ if ("serviceWorker" in navigator) {
         updateButton.disabled = true;
         await recoveryReady;
         main.inert = true;
-        if (await saveRecovery()) {
+        if (await saveRecovery(true)) {
           const waiting = registration.waiting;
           if (!waiting) {
             location.reload();

@@ -50,13 +50,21 @@ h1 { font-size: clamp(1.5rem, 4vw, 2.75rem); line-height: 1.05; letter-spacing: 
 .wordmark { font-size: clamp(1rem, 4.2cqw, 2.75rem); font-weight: 800; letter-spacing: -.09em; line-height: 1; }
 .wordmark span { color: var(--accent); }
 .readout {
-  font: 650 clamp(.38rem, 1.3cqw, .8rem)/1.15 ui-monospace, monospace;
+  font: 650 clamp(.5rem, 1.3cqw, .8rem)/1.15 ui-monospace, monospace;
   text-transform: uppercase;
-  color: var(--panel-text);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 1.5cqw;
+  margin-left: auto;
+  padding: .7cqw 1.2cqw;
+  border-radius: 3px;
+  background: #11170f;
+  color: #def4a9;
 }
-.readout { margin-left: auto; padding: .7cqw 1.2cqw; border-radius: 3px; background: #11170f; color: #def4a9; }
-.readout span + span { margin-left: 1cqw; }
 .readout small { font-size: .85em; }
+#readout-project { justify-self: end; white-space: nowrap; }
+#readout-project[data-state="Save failed"] { color: #ffb09f; }
+#readout-view { grid-column: 1 / -1; text-align: end; }
 
 .encoders, .utility, .panel { display: grid; gap: .75cqw; }
 .encoders, .utility { grid-template-columns: repeat(10, minmax(0, 1fr)); }
