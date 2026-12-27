@@ -10,6 +10,7 @@ import { upgradeSoundMacros } from "./sounds.js";
 const audio = document.querySelector("#listen-audio");
 const play = document.querySelector("#listen-play");
 const stop = document.querySelector("#listen-stop");
+const loop = document.querySelector("#listen-loop");
 const position = document.querySelector("#listen-position");
 const elapsed = document.querySelector("#listen-elapsed");
 const duration = document.querySelector("#listen-duration");
@@ -58,6 +59,11 @@ stop.addEventListener("click", () => {
   updatePosition();
 });
 
+loop.addEventListener("click", () => {
+  audio.loop = !audio.loop;
+  loop.setAttribute("aria-pressed", String(audio.loop));
+});
+
 position.addEventListener("input", () => {
   audio.currentTime = position.valueAsNumber;
   updatePosition();
@@ -73,12 +79,12 @@ audio.addEventListener("ended", () => {
 audio.addEventListener("loadedmetadata", () => {
   duration.textContent = timestamp(audio.duration);
   position.max = audio.duration;
-  play.disabled = position.disabled = false;
+  play.disabled = loop.disabled = position.disabled = false;
   status.textContent = "";
   updatePlayback();
 });
 audio.addEventListener("error", () => {
-  play.disabled = stop.disabled = position.disabled = true;
+  play.disabled = stop.disabled = loop.disabled = position.disabled = true;
   status.textContent =
     "Could not load the audio. Reload the page to try again.";
 });
@@ -106,7 +112,7 @@ async function prepare() {
   details.textContent = `${state.bpm} BPM · ${state.sceneChain?.length ? "Scene chain" : "Current patterns"}`;
   details.hidden = false;
   try {
-    const rendered = await renderArrangement(state, sections, lengths, 3);
+    const rendered = await renderArrangement(state, sections, lengths);
     audio.src = URL.createObjectURL(wav(rendered, 16));
   } catch {
     status.textContent =
