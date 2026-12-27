@@ -36,6 +36,7 @@ import {
   upgradeRates,
   drumTicks,
   noteTick,
+  recordedGate,
   rates,
   patternOrder,
   playbackStep,
@@ -425,6 +426,14 @@ function triggerStep(
   const settings = part.settings.map(
     (value, macro) => step.macros[macro] ?? value,
   );
+  const gates =
+    step.gates &&
+    Object.fromEntries(
+      Object.entries(step.gates).map(([note, gate]) => [
+        note,
+        duration * (gate + tieLength),
+      ]),
+    );
   const hits =
     index < 4
       ? [...new Set(step.notes.map((note) => noteTick(step, note)))].map(
@@ -451,6 +460,7 @@ function triggerStep(
       !manual,
       step.velocity,
       part.patch ?? step.sample ?? part.preset,
+      gates,
     );
   }
 }
@@ -506,6 +516,7 @@ async function play() {
   const resume = shifted;
   if (starting) return;
   if (transport?.timer) {
+    finishRecordedNotes();
     capture.stop();
     transport.stop();
     if (queuedProject) loadQueuedProject();
@@ -596,26 +607,75 @@ function pattern() {
   return parts[track].patterns[slots[track]];
 }
 
-async function audition(index, note, previewSound, press) {
+function finishRecordedNote(press, now = performance.now()) {
+  const recorded = press.recorded;
+  if (!recorded) return;
+  delete press.recorded;
+  const { step, note, duration } = recorded;
+  if (step.gates?.[note] === undefined) return;
+  step.gates[note] = recordedGate((now - press.started) / 1000, duration);
+  recoverSoon();
+  if (mode === "Gate") render();
+}
+
+function finishRecordedNotes() {
+  const now = performance.now();
+  for (const press of livePresses.values()) finishRecordedNote(press, now);
+}
+
+async function audition(index, note, previewSound, press, sampleFlip = false) {
   const part = parts[index];
   part.note = note;
+  const sound = previewSound ?? part.patch ?? part.preset;
   const position =
-    previewSound === undefined &&
+    (previewSound === undefined || sampleFlip) &&
     recording &&
     (transport?.timer
       ? transport.recordingPosition(index, quantized)
       : { slot: slots[index], index: selectedStep, micro: 0 });
   if (position) {
     const step = part.patterns[position.slot].steps[position.index];
-    delete step.ticks;
-    if (index < 4 && step.notes.some((other) => other !== note)) {
-      step.offsets = { ...step.offsets, [note]: position.micro };
+    if (index >= 4) {
+      if (step.notes.length && transport?.timer) {
+        step.ticks = [
+          ...new Set([...drumTicks(step).map(Math.floor), position.micro]),
+        ].sort();
+        step.micro = step.ticks[0];
+      } else {
+        delete step.ticks;
+        step.micro = position.micro;
+      }
+      step.retrigger = 1;
+      step.notes = [0];
+      if (sampleFlip) {
+        if ((step.sample ?? part.preset) !== sound) step.probability = 1;
+        step.sample = sound === part.preset ? null : sound;
+      }
     } else {
-      step.micro = position.micro;
-      delete step.offsets;
+      if (!step.notes.includes(note) && step.notes.length === 6) {
+        const oldest = step.notes.shift();
+        delete step.offsets?.[oldest];
+        delete step.gates?.[oldest];
+      }
+      if (step.notes.some((other) => other !== note)) {
+        step.offsets = { ...step.offsets, [note]: position.micro };
+      } else {
+        step.micro = position.micro;
+        delete step.offsets;
+      }
+      if (!step.notes.includes(note)) step.notes.push(note);
+      if (press && position.duration) {
+        for (const previous of livePresses.values()) {
+          if (
+            previous.recorded?.step === step &&
+            previous.recorded.note === note
+          )
+            delete previous.recorded;
+        }
+        step.gates = { ...step.gates, [note]: 1 / 6 };
+        press.recorded = { step, note, duration: position.duration };
+      }
     }
-    if (!step.notes.includes(note))
-      step.notes = [...step.notes, note].slice(-6);
     if (fixed) step.velocity = fixedVelocity;
     render();
     recoverSoon();
@@ -624,7 +684,7 @@ async function audition(index, note, previewSound, press) {
     await enableAudio();
     if (press?.cancelled) return;
     const time = audio.context.currentTime + 0.004;
-    if (previewSound === undefined) pump(index, time);
+    if (previewSound === undefined || sampleFlip) pump(index, time);
     const releaseVoice = audio.trigger(
       index,
       [note],
@@ -633,7 +693,7 @@ async function audition(index, note, previewSound, press) {
       part.settings,
       false,
       1,
-      previewSound ?? part.patch ?? part.preset,
+      sound,
     );
     if (press) press.releaseVoice = releaseVoice;
   } catch {
@@ -818,6 +878,7 @@ function toggleNote(step, note) {
   if (step.notes.includes(note)) {
     step.notes = step.notes.filter((other) => other !== note);
     delete step.offsets?.[note];
+    delete step.gates?.[note];
   } else {
     if (step.notes.length >= 6) return report("A step holds up to six notes.");
     if (!step.notes.length && fixed) step.velocity = fixedVelocity;
@@ -833,20 +894,24 @@ function keyboardNote(index) {
   return padNote(row, index % 8, octave, scales[scaleName], root);
 }
 
+function assignStepSample(step, index, sample) {
+  step.sample = sample;
+  if (sample != null && !step.notes.length) step.notes = [0];
+  report(
+    `Step ${index + 1} · ${sample == null ? "Track sample" : sampleName(sample)}`,
+  );
+  recoverSoon();
+}
+
 function pressSample(sample) {
-  const part = parts[track];
   if (held?.kind === "step") {
-    const step = pattern().steps[selectedStep];
-    step.sample = sample === part.preset ? null : sample;
-    if (!step.notes.length) step.notes = [0];
+    assignStepSample(pattern().steps[selectedStep], selectedStep, sample);
     held.used = true;
-    report(`Step ${selectedStep + 1} · ${sampleName(sample)}`);
     void audition(track, 0, sample);
-    recoverSoon();
   } else if (shifted) {
     void audition(track, 0, sample);
   } else {
-    part.preset = sample;
+    parts[track].preset = sample;
     void audition(track, 0);
     recoverSoon();
   }
@@ -882,10 +947,8 @@ function pressStep(index) {
     current.steps[stepIndex] = emptyStep();
     clearing = heldClear;
   } else if (held?.kind === "sample" && mode === "Note") {
-    step.sample = held.sample === parts[track].preset ? null : held.sample;
-    if (!step.notes.length) step.notes = [0];
+    assignStepSample(step, stepIndex, held.sample);
     held.used = true;
-    report(`Step ${stepIndex + 1} · ${sampleName(held.sample)}`);
   } else if (copying) {
     copyStep(stepIndex);
   } else if (mode === "Pattern settings") {
@@ -909,6 +972,7 @@ function pressStep(index) {
     if (step.notes.length) {
       step.notes = [];
       delete step.offsets;
+      delete step.gates;
       delete step.ticks;
     } else {
       step.notes = [track < 4 ? parts[track].note : 0];
@@ -928,10 +992,14 @@ function pressValue(index) {
   } else if (mode === "Velocity") step.velocity = (value + 1) / 16;
   else if (mode === "Probability") step.probability = (value + 1) / 8;
   else if (!step.notes.length) report("Add a note to this step first.");
-  else if (mode === "Gate") step.gate = pressGate(step.gate, value + 1);
-  else if (value === 7) step.tie = !step.tie;
-  else if (value === 15) step.gate = 16;
-  else if (value < 6 && track >= 4) {
+  else if (mode === "Gate") {
+    step.gate = pressGate(displayGate(step), value + 1);
+    delete step.gates;
+  } else if (value === 7) step.tie = !step.tie;
+  else if (value === 15) {
+    step.gate = 16;
+    delete step.gates;
+  } else if (value < 6 && track >= 4) {
     const ticks = drumTicks(step).map(Math.floor);
     const next = ticks.includes(value)
       ? ticks.filter((tick) => tick !== value)
@@ -956,6 +1024,19 @@ function selectedNote(step) {
     : step.notes[0];
 }
 
+function displayGate(step) {
+  return step.notes.length
+    ? Math.max(...step.notes.map((note) => step.gates?.[note] ?? step.gate))
+    : step.gate;
+}
+
+function recordingSample(index) {
+  if (track < 4 || !recording || !transport?.timer || held || pickHeldPad)
+    return undefined;
+  if (mode === "Preset") return soundPage * 32 + index;
+  if (mode === "Note" && index >= 16) return samplePage * 16 + index - 16;
+}
+
 function pressPad(index, press) {
   if (mode !== "Projects") cancelSave();
   if (pickHeldPad) {
@@ -964,7 +1045,10 @@ function pressPad(index, press) {
     return;
   }
   const part = parts[track];
-  if (mode === "Preset") {
+  const sample = recordingSample(index);
+  if (sample !== undefined && !shifted) {
+    void audition(track, 0, sample, press, true);
+  } else if (mode === "Preset") {
     const choice = soundPage * 32 + index;
     setTrackPreset(part, choice);
     report(track < 4 ? part.patch.name : sampleName(choice));
@@ -973,11 +1057,12 @@ function pressPad(index, press) {
   } else if (mode === "Sample Flip" && index >= 16) {
     const sample = soundPage * 16 + index - 16;
     const step = pattern().steps[selectedStep];
-    step.sample = step.sample === sample ? null : sample;
-    render();
-    report(
-      `Step ${selectedStep + 1} · ${sampleName(step.sample ?? part.preset)}`,
+    assignStepSample(
+      step,
+      selectedStep,
+      step.sample === sample ? null : sample,
     );
+    render();
     void audition(track, 0, step.sample ?? part.preset);
   } else if (mode === "Mixer" && index < 8) {
     channels[index].muted = !channels[index].muted;
@@ -1018,10 +1103,7 @@ function pressPad(index, press) {
     render();
   } else if (mode === "Expanded") {
     if (track < 4) void audition(track, keyboardNote(index), undefined, press);
-    else {
-      changeTrack(index - 24);
-      void audition(track, 0);
-    }
+    else void audition(index - 24, 0);
   } else if (stepModes.has(mode) && index < 16) {
     pressStep(index);
   } else if (stepModes.has(mode) && mode !== "Note") {
@@ -1158,7 +1240,7 @@ function control(container, name, label, action, secondary = "") {
   }
   button.disabled = !action;
   if (action)
-    button.addEventListener("click", () => {
+    button.addEventListener("click", (event) => {
       if (mode === "Setup" && !["Shift", "Effects", "Play"].includes(name))
         return;
       if (
@@ -1166,7 +1248,7 @@ function control(container, name, label, action, secondary = "") {
         !(mode === "Projects" && name.startsWith("Octave"))
       )
         cancelSave();
-      action();
+      action(event);
     });
   document.querySelector(container).append(button);
   controls.set(name, button);
@@ -1204,12 +1286,12 @@ function momentaryControl(name, begin, delay = 400, chord = false) {
   );
 }
 
-function endControlHold(pointer) {
+function endControlHold(pointer, cancelled) {
   const heldControl = controlHolds.get(pointer);
   if (!heldControl) return;
   controlHolds.delete(pointer);
   clearTimeout(heldControl.timer);
-  heldControl.finish?.();
+  heldControl.finish?.(cancelled);
 }
 
 for (const [index, label] of [
@@ -1818,10 +1900,38 @@ control(
   },
   "Side Chain",
 );
-control(".right-rail", "Record", "●", recordAction, "Quantise").classList.add(
-  "record",
+const recordButton = control(
+  ".right-rail",
+  "Record",
+  "●",
+  (event) => {
+    if (!event.detail) recordAction();
+  },
+  "Quantise",
 );
+recordButton.classList.add("record");
+recordButton.addEventListener("pointerdown", (event) => {
+  if (event.button === 0) pressRecord(event.pointerId);
+});
 control(".right-rail", "Play", "▶", play).classList.add("play");
+function pressRecord(input) {
+  if (mode === "Setup" || controlHolds.has(input)) return;
+  cancelSave();
+  if (shifted) return recordAction();
+  const wasRecording = recording;
+  const started = performance.now();
+  if (!recording) toggleRecord();
+  controlHolds.set(input, {
+    finish(cancelled) {
+      if (
+        recording &&
+        (wasRecording || cancelled || performance.now() - started >= 500)
+      )
+        toggleRecord();
+    },
+  });
+}
+
 function recordAction() {
   if (!shifted) return toggleRecord();
   quantized = !quantized;
@@ -1831,6 +1941,7 @@ function recordAction() {
 
 function toggleRecord() {
   recording = !recording;
+  if (!recording) finishRecordedNotes();
   automationLeds.clear();
   report(
     recording
@@ -1880,18 +1991,6 @@ for (const name of ["Clear", "Duplicate"]) {
   );
 }
 
-momentaryControl(
-  "Record",
-  () => {
-    if (shifted || recording) return;
-    toggleRecord();
-    return () => {
-      if (recording) toggleRecord();
-    };
-  },
-  500,
-);
-
 for (const [name, view] of [
   ["Tempo", "Tempo"],
   ["Preset", "Preset"],
@@ -1926,7 +2025,7 @@ document.addEventListener(
         heldControl.activate();
     if (event.isPrimary || event.pointerType !== "touch") return;
     const button = event.target.closest(".instrument .key:enabled");
-    if (!button) return;
+    if (!button || button === recordButton) return;
     event.preventDefault();
     event.stopPropagation();
     commitPending();
@@ -2003,6 +2102,7 @@ function releaseLivePad(input, cancelled = false) {
   press.cancelled = cancelled;
   press.duration = Math.max(0.015, (performance.now() - press.started) / 1000);
   press.releaseVoice?.();
+  finishRecordedNote(press);
   paintLivePress(press.index);
   return press;
 }
@@ -2035,7 +2135,10 @@ for (let index = 0; index < 32; index++) {
     pad.dataset.pointer = event.pointerType;
     if (event.button !== 0) return;
     commitPending();
-    if (pad.dataset.direct) {
+    if (
+      pad.dataset.direct ||
+      (!shifted && recordingSample(index) !== undefined)
+    ) {
       pad.setPointerCapture(event.pointerId);
       pressLivePad(index, event.pointerId);
       return;
@@ -2072,7 +2175,7 @@ for (let index = 0; index < 32; index++) {
 
 for (const type of ["pointerup", "pointercancel"]) {
   document.addEventListener(type, (event) => {
-    endControlHold(event.pointerId);
+    endControlHold(event.pointerId, type === "pointercancel");
     const press = releaseLivePad(event.pointerId, type === "pointercancel");
     if (press) pads[press.index].dataset.skip = "yes";
     // The click for this release has fired by the time this runs.
@@ -2154,8 +2257,7 @@ document.addEventListener("keydown", (event) => {
   if (key === "p" || key === "P" || key === " ")
     return run(() => controls.get("Play").click());
   if (mode === "Setup") return;
-  if (key === "r" || key === "R")
-    return run(() => controls.get("Record").click());
+  if (key === "r" || key === "R") return run(() => pressRecord(event.code));
   if (key.toLowerCase() === "t")
     return run(() => controls.get("Patterns").click());
   if (mode === "Patterns") {
@@ -2172,22 +2274,32 @@ document.addEventListener("keydown", (event) => {
 
   const note = key.length === 1 ? noteKeys.indexOf(key.toLowerCase()) : -1;
   const playable =
-    mode === "Expanded" && track >= 4 ? (note < 4 ? note + 28 : -1) : note + 16;
+    mode === "Expanded" && track >= 4
+      ? note < 4
+        ? note + 28
+        : -1
+      : mode === "Preset"
+        ? note
+        : note + 16;
   if (
     note >= 0 &&
     pads[playable] &&
     !pads[playable].disabled &&
-    (mode === "Note" || mode === "Expanded")
+    (mode === "Note" ||
+      mode === "Expanded" ||
+      mode === "Sample Flip" ||
+      recordingSample(playable) !== undefined)
   ) {
     run(() => pressLivePad(playable, event.code));
   }
 });
 document.addEventListener("keyup", (event) => {
+  endControlHold(event.code);
   releaseLivePad(event.code);
   if (event.key === "Shift" && shiftKeys.delete(event.code)) updateShift();
 });
 function releaseInputs() {
-  for (const pointer of controlHolds.keys()) endControlHold(pointer);
+  for (const pointer of controlHolds.keys()) endControlHold(pointer, true);
   releaseLivePads();
   shiftKeys.clear();
   updateShift();
@@ -2627,9 +2739,10 @@ function paintStepValue(index, step, current) {
     label = `${(value + 1) * 12.5}%`;
     selected = value < Math.round(step.probability * 8);
   } else if (mode === "Gate") {
-    const last = Math.ceil(step.gate - 0.001) - 1;
+    const gate = displayGate(step);
+    const last = Math.ceil(gate - 0.001) - 1;
     selected = step.notes.length > 0 && value <= last;
-    const sixths = Math.round((step.gate - last) * 6);
+    const sixths = Math.round((gate - last) * 6);
     label =
       value === last && sixths < 6
         ? `${value ? `${value} ` : ""}${sixths}/6`
@@ -2647,7 +2760,7 @@ function paintStepValue(index, step, current) {
       selected = step.tie;
     } else if (value === 15) {
       label = "16 steps";
-      selected = step.gate === 16;
+      selected = displayGate(step) === 16;
     } else if (
       track < 4 &&
       value >= 8 &&
@@ -2965,6 +3078,7 @@ function restoreProject(project, { time, resume = false } = {}) {
     throw new Error("Invalid Groove project.");
   }
   const playing = Boolean(transport?.timer);
+  finishRecordedNotes();
   const previousBpm = bpm;
   cancelQueuedProject();
   if (playing && time === undefined) transport.stop();

@@ -147,6 +147,12 @@ export function noteTick(step, note) {
   return step.offsets?.[note] ?? step.micro;
 }
 
+export function recordedGate(seconds, stepDuration) {
+  return (
+    Math.max(1, Math.min(96, Math.round((seconds / stepDuration) * 6))) / 6
+  );
+}
+
 export function noteName(note) {
   return `${["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"][note % 12]}${Math.floor(note / 12) - 1}`;
 }
@@ -357,27 +363,30 @@ export class Transport {
   }
 
   recordingPosition(track, quantized) {
-    const frame = this.cursor(track);
     const lane = this.lanes[track];
-    if (!frame || !lane) return null;
+    if (!lane) return null;
+    const frame = this.cursor(track);
+    if (!frame) return lane.frames[0] ? { ...lane.frames[0], micro: 0 } : null;
     const elapsed = Math.max(0, this.audio.context.currentTime - frame.time);
-    if (quantized && elapsed >= frame.duration / 2) {
+    const micro = quantized ? 0 : Math.round((elapsed / frame.duration) * 6);
+    if (quantized ? elapsed >= frame.duration / 2 : micro >= 6) {
       const next = lane.frames[0];
       if (next) return { ...next, micro: 0 };
       const part = this.parts[track];
-      if (lane.position < lane.order.length)
-        return { slot: frame.slot, index: lane.order[lane.position], micro: 0 };
       const slot =
-        part.queued?.[0] ??
-        part.chain[(lane.patternIndex + 1) % part.chain.length];
-      return { slot, index: patternOrder(part.patterns[slot])[0], micro: 0 };
+        lane.position < lane.order.length
+          ? part.chain[lane.patternIndex]
+          : (part.queued?.[0] ??
+            part.chain[(lane.patternIndex + 1) % part.chain.length]);
+      const pattern = part.patterns[slot];
+      return {
+        slot,
+        index: lane.order[lane.position] ?? patternOrder(pattern)[0],
+        duration: stepDuration(this.bpm, pattern.rate, this.swing, lane.step),
+        micro: 0,
+      };
     }
-    return {
-      ...frame,
-      micro: quantized
-        ? 0
-        : Math.min(5, Math.floor((elapsed / frame.duration) * 6)),
-    };
+    return { ...frame, micro };
   }
 }
 

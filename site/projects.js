@@ -58,6 +58,13 @@ const validStep = (step) =>
   step.notes.every((note) => integer(note, 0, 191)) &&
   unit(step.velocity) &&
   between(step.gate, 0, 16) &&
+  (step.gates === undefined ||
+    (record(step.gates) &&
+      Object.entries(step.gates).every(
+        ([note, duration]) =>
+          step.notes.some((pitch) => String(pitch) === note) &&
+          between(duration, 1 / 6, 16),
+      ))) &&
   (step.ticks === undefined ||
     (Array.isArray(step.ticks) &&
       between(step.ticks.length, 1, 6) &&

@@ -5,6 +5,7 @@ import {
   newPattern,
   padNote,
   pressGate,
+  recordedGate,
   newSession,
   noteAt,
   patternOrder,
@@ -162,6 +163,32 @@ assert.equal(pressGate(4, 4), 23 / 6);
 assert.equal(pressGate(19 / 6, 4), 4);
 assert.equal(pressGate(1 / 6, 1), 1);
 assert.equal(pressGate(0.77, 16), 16);
+assert.equal(recordedGate(0.01, 0.12), 1 / 6);
+assert.equal(recordedGate(0.28, 0.12), 14 / 6);
+assert.equal(recordedGate(3, 0.12), 16);
+
+const recordClock = { currentTime: 0 };
+const live = new Transport(
+  { context: recordClock, silenceTransport() {} },
+  newSession(),
+  () => {},
+);
+live.bpm = 120;
+live.start();
+try {
+  assert.equal(live.recordingPosition(1, true).index, 0);
+  recordClock.currentTime = 0.035 + 0.032;
+  assert.equal(live.recordingPosition(1, false).micro, 2);
+  assert.equal(live.recordingPosition(1, true).micro, 0);
+  recordClock.currentTime = 0.035 + 0.065;
+  assert.equal(live.recordingPosition(1, true).index, 1);
+  recordClock.currentTime = 0.035 + 0.12;
+  live.schedule();
+  assert.equal(live.recordingPosition(1, false).index, 1);
+  assert.equal(live.recordingPosition(1, false).micro, 0);
+} finally {
+  live.stop();
+}
 
 const shuffled = newPattern();
 shuffled.steps.forEach((step, index) => (step.velocity = index / 32));

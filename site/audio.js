@@ -249,6 +249,7 @@ export class GrooveAudio {
     fromTransport,
     velocity = 1,
     sound,
+    gates,
   ) {
     if (!notes.length) return;
     if (track >= 4) {
@@ -284,7 +285,7 @@ export class GrooveAudio {
         patch,
         params,
         time,
-        gate,
+        gates?.[note] ?? gate,
         velocity,
         fromTransport,
       );
@@ -293,7 +294,7 @@ export class GrooveAudio {
     const current = {
       note: pitches.at(-1),
       start: time,
-      holdUntil: time + gate,
+      holdUntil: time + (gates?.[pitches.at(-1)] ?? gate),
     };
     this.previous[track] = current;
     if (releases)
