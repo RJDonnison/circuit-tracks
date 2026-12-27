@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lessons } from "../site/learn/lessons/index.js";
@@ -68,7 +68,7 @@ function captionFile(cues, trim) {
 
 function risingEdges(samples, lit, interval) {
   const starts = [];
-  let on = false;
+  let on = true;
   for (let index = 0; index < samples.length; index++) {
     const next = lit(samples[index]);
     if (next && !on && index * interval - (starts.at(-1) ?? -1) > 0.3)
@@ -122,7 +122,7 @@ function markers(picture, audio) {
   const drift = Math.abs(frames[1] - frames[0] - (sound[1] - sound[0]));
   assert(
     drift <= 0.040001,
-    `Audio/video drift ${(drift * 1000).toFixed(1)} ms exceeds 40 ms`,
+    `Audio/video drift ${(drift * 1000).toFixed(1)} ms exceeds 40 ms (picture: ${frames.join(", ")}; audio: ${sound.join(", ")})`,
   );
   return { picture: frames, sound, drift };
 }
@@ -191,7 +191,7 @@ await lessonBrowser(async (browser, url) => {
     const context = await browser.newContext({
       viewport: size,
       serviceWorkers: "block",
-      recordVideo: { dir, size, fps },
+      recordVideo: { dir, size },
     });
     try {
       await context.addInitScript(tapAudio);
@@ -254,15 +254,25 @@ await lessonBrowser(async (browser, url) => {
       await sleep(2500);
       await page.evaluate(() => window.lessonAudio.mark());
       await sleep(400);
-      const audio = join(dir, "audio.webm");
+      const recordedAudio = join(dir, "audio.webm");
       await writeFile(
-        audio,
+        recordedAudio,
         Buffer.from(await page.evaluate(() => window.lessonAudio.finish())),
       );
       assert.deepEqual(errors, []);
       const video = page.video();
       await context.close();
       const picture = await video.path();
+      const audio = join(dir, "audio.wav");
+      ffmpeg([
+        "-loglevel",
+        "error",
+        "-i",
+        recordedAudio,
+        "-af",
+        "aresample=48000:async=480:first_pts=0:min_hard_comp=0.02",
+        audio,
+      ]);
       const sync = markers(picture, audio);
       const trim = 0.22;
       const duration = sync.picture[1] - sync.picture[0] - trim - 0.08;
@@ -344,7 +354,7 @@ await lessonBrowser(async (browser, url) => {
         ["poster.jpg", "jpg"],
         ["captions.vtt", "vtt"],
       ]) {
-        await rename(
+        await copyFile(
           join(dir, source),
           join(output, `${lesson.id}${burn ? "-captioned" : ""}.${suffix}`),
         );
