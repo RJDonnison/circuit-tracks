@@ -314,11 +314,11 @@ function applyMix(time) {
   }
 }
 
-function pump(index, time) {
-  if (index === effects.source)
-    audio.mix.pump(
-      channels.map((channel) => channel.duck),
-      index,
+function pump(engine, mixer, source, index, time) {
+  if (index === source && !mixer[source].muted)
+    engine.mix.pump(
+      mixer.map((channel) => channel.duck),
+      source,
       time,
     );
 }
@@ -449,12 +449,7 @@ function triggerStep(
       : drumTicks(step).map((tick) => [tick, step.notes]);
   for (const [tick, notes] of hits.sort((a, b) => a[0] - b[0])) {
     const at = time + (duration * tick) / 6;
-    if (index === fx.source)
-      engine.mix.pump(
-        mixer.map((channel) => channel.duck),
-        index,
-        at,
-      );
+    pump(engine, mixer, fx.source, index, at);
     engine.trigger(
       index,
       notes,
@@ -688,7 +683,8 @@ async function audition(index, note, previewSound, press, sampleFlip = false) {
     await enableAudio();
     if (press?.cancelled) return;
     const time = audio.context.currentTime + 0.004;
-    if (previewSound === undefined || sampleFlip) pump(index, time);
+    if (previewSound === undefined || sampleFlip)
+      pump(audio, channels, effects.source, index, time);
     const releaseVoice = audio.trigger(
       index,
       [note],
@@ -853,10 +849,10 @@ function selectPattern(index) {
   render();
 }
 
-function setTrackPreset(part, index) {
+function setTrackPreset(part, index, bank = pack) {
   part.preset = index;
   if (!part.patch) return;
-  part.patch = makePatch(index, pack);
+  part.patch = makePatch(index, bank);
   part.settings = part.patch.macros.map((key) => part.patch.values[key]);
 }
 
@@ -3173,8 +3169,8 @@ function projectStatus(message) {
     report(message);
 }
 
-function slotKey(slot) {
-  return pack === 0 ? `slot-${slot}` : `pack-${pack}-slot-${slot}`;
+function slotKey(slot, bank = pack) {
+  return bank === 0 ? `slot-${slot}` : `pack-${bank}-slot-${slot}`;
 }
 
 function cancelSave() {
@@ -3237,16 +3233,16 @@ function clearSaveFlash() {
   controls.get("Save").classList.remove("save-complete");
 }
 
-function emptyProject() {
+function emptyProject(bank = pack) {
   const parts = newSession();
   for (const [index, part] of parts.entries()) {
     part.patterns[0] = newPattern();
-    if (index < 4) setTrackPreset(part, part.preset);
+    if (index < 4) setTrackPreset(part, part.preset, bank);
   }
   return {
     version: 1,
-    pack,
-    samples,
+    pack: bank,
+    samples: bank === pack ? samples : Array(customSampleCount).fill(null),
     bpm: 124,
     swing: 50,
     volume: 0.72,
@@ -3491,8 +3487,37 @@ restoreFile.addEventListener("change", async (event) => {
 });
 
 const recoveryKey = `groove:recovery:${new URL(".", import.meta.url).pathname}`;
+const selectionKey = `${recoveryKey}:selection`;
 let recoveryRevision = 0;
 let interruptedAutosave = false;
+
+function rememberProject() {
+  try {
+    if (currentProject)
+      sessionStorage.setItem(
+        selectionKey,
+        JSON.stringify([pack, currentProject]),
+      );
+    else sessionStorage.removeItem(selectionKey);
+  } catch {}
+}
+
+function rememberedProject() {
+  try {
+    const selection = JSON.parse(sessionStorage.getItem(selectionKey));
+    if (!Array.isArray(selection)) return;
+    const [bank, slot] = selection;
+    if (
+      Number.isInteger(bank) &&
+      bank >= 0 &&
+      bank < packNames.length &&
+      Number.isInteger(slot) &&
+      slot >= 1 &&
+      slot <= 64
+    )
+      return selection;
+  } catch {}
+}
 
 function pendingRecovery(project) {
   try {
@@ -3530,6 +3555,7 @@ async function saveRecovery(autosave = false) {
   if (session.deleting) return false;
   clearTimeout(recoveryTimer);
   recoveryTimer = undefined;
+  rememberProject();
   const project = snapshot();
   const state = recoveryState(project);
   const signature = autosave && currentProject ? JSON.stringify(project) : null;
@@ -3605,11 +3631,30 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", flushRecovery);
 const recoveryReady = readProject("recovery")
-  .then(pendingRecovery, (error) => {
-    const pending = pendingRecovery();
-    if (!pending) throw error;
-    return pending;
-  })
+  .then(
+    async (project) => {
+      const selection = rememberedProject();
+      if (!selection) return pendingRecovery(project);
+      const [bank, slot] = selection;
+      const sameProject =
+        project?.slot === String(slot) && (project.pack ?? 0) === bank;
+      const saved = await readProject(slotKey(slot, bank));
+      const latest =
+        sameProject &&
+        (!saved ||
+          (project.recoveryRevision ?? 0) >= (saved.recoveryRevision ?? 0))
+          ? project
+          : saved && { ...saved, slot: String(slot) };
+      return (
+        pendingRecovery(latest) ?? { ...emptyProject(bank), slot: String(slot) }
+      );
+    },
+    (error) => {
+      const pending = pendingRecovery();
+      if (!pending) throw error;
+      return pending;
+    },
+  )
   .then(async (project) => {
     if (project) {
       recoveryRevision = project.recoveryRevision ?? 0;
@@ -3633,6 +3678,7 @@ const recoveryReady = readProject("recovery")
     projectMessage.textContent = "Local recovery is unavailable.";
   })
   .finally(() => {
+    rememberProject();
     main.inert = false;
   });
 void recoveryReady.then(openSharedSong);

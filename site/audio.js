@@ -415,7 +415,7 @@ export class GrooveAudio {
     const decay = Math.min(gate - attack, 0.018 + params.decay ** 2 * 0.58);
     const peak = Math.max(
       levelFloor,
-      (legato ? 0.08 + params.sustain * 0.06 : 0.145) * velocity,
+      (legato ? 0.08 + params.sustain * 0.06 : 0.145) * velocity * 1.45,
     );
     const sustain = Math.max(levelFloor, peak * params.sustain);
     path.level.gain.setValueAtTime(levelFloor, time);
@@ -473,7 +473,7 @@ export class GrooveAudio {
       ((source.buffer.duration - path.offset) / playbackRate) *
       (0.07 + decay * 0.93);
     const attackTime = Math.min(length * 0.5, 0.0015 + attack * 0.065);
-    const peak = Math.max(levelFloor, (0.43 + punch * 0.23) * velocity);
+    const peak = Math.max(levelFloor, (0.36 + punch * 0.19) * velocity);
     source.detune.setValueAtTime(punch * 450, time);
     source.detune.setTargetAtTime(0, time, 0.016);
     path.level.gain.setValueAtTime(0, time);

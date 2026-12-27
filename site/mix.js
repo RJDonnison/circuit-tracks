@@ -128,8 +128,12 @@ export class Mix {
       if (!amount || index === source) continue;
       const gain = this.channels[index].duck.gain;
       gain.cancelScheduledValues(time);
-      gain.setTargetAtTime(1 - 0.88 * amount, time, 0.004);
-      gain.setTargetAtTime(1, time + 0.026, 0.086);
+      gain.setTargetAtTime(1 - 0.94 * amount, time, 0.004);
+      gain.setTargetAtTime(
+        1,
+        time + 0.015 + 0.09 * amount,
+        0.04 + 0.1 * amount,
+      );
     }
   }
 
