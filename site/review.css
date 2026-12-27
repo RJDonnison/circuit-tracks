@@ -360,6 +360,7 @@ main { margin-block: clamp(12px, 5vh, 64px); }
 .tempo-field input { font: inherit; inline-size: 5em; }
 .session-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: start;
   justify-content: space-between;
   gap: .5rem;
@@ -516,7 +517,6 @@ html:has(.session-bar [data-state]:not([data-state="idle"])) { scroll-padding-to
   .left-rail, .right-rail { grid-template-rows: 26px repeat(4, 1fr); }
 }
 @media (max-width: 360px) {
-  .session-bar { flex-wrap: wrap; }
   .tool-panel .capture-button { padding-inline: .4rem; gap: .25rem; font-size: .875rem; }
   .session-tools button { padding-inline: .4rem; }
   #help-tool { width: 44px; padding-inline: 0; }

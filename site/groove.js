@@ -554,11 +554,13 @@ function follow() {
   let refresh = changedTransport && (mode === "Patterns" || mode === "Mixer");
   if (next && !viewLock && !held && !pending && !pickHeldPad) {
     if (stepModes.has(mode)) {
-      const page = Math.floor(next.index / 16);
+      const index =
+        next.index % patternLength(parts[track].patterns[next.slot]);
+      const page = Math.floor(index / 16);
       if (slots[track] !== next.slot || stepPage !== page) {
         slots[track] = next.slot;
         stepPage = page;
-        selectedStep = next.index;
+        selectedStep = index;
         refresh = true;
       }
     } else if (mode === "Patterns" && changedPattern) {
@@ -1649,7 +1651,9 @@ control(
       clearing
         ? mode === "Mixer"
           ? "Pick a scene to clear."
-          : "Pick a step or pattern to clear."
+          : mode === "Note"
+            ? "Pick a step to clear, or press Step Page to keep only steps 1–16 in playback."
+            : "Pick a step or pattern to clear."
         : "Clear cancelled.",
     );
   },
@@ -2261,8 +2265,13 @@ function render() {
           ? "17–32"
           : "1–16";
   const page = controls.get("Step page 1–16");
+  const shorten =
+    clearing &&
+    stepModes.has(mode) &&
+    !soundPageSize() &&
+    patternLength(current) === 32;
   page.hidden = !chainButton.hidden;
-  page.textContent = pageLabel;
+  page.textContent = shorten ? "Set 16" : pageLabel;
   page.dataset.steps = stepModes.has(mode)
     ? stepPage
       ? "second"
@@ -2272,7 +2281,9 @@ function render() {
     : "";
   page.setAttribute(
     "aria-label",
-    `${pageLabel} · ${soundPageSize() ? "Sound bank" : "Step page"}`,
+    shorten
+      ? "Step Page · Return to 16 steps"
+      : `${pageLabel} · ${soundPageSize() ? "Sound bank" : "Step page"}`,
   );
   tracks.forEach((name, index) => setActive(name, index === track));
   const context =
