@@ -540,7 +540,7 @@ html:has(.session-bar [data-state]:not([data-state="idle"])) { scroll-padding-to
   .tool-panel input[type="file"]::file-selector-button { border: 1px solid ButtonText; }
   .tool-panel :is(summary, button, select, input, video):focus-visible { outline-color: Highlight; }
   button[aria-expanded="true"]:is(.session-tools button, .tool-switcher button),
-  #chain-scenes[aria-pressed="true"],
+  .utility .key[aria-pressed="true"],
   .sound-buttons button[aria-pressed="true"] { border: 2px solid Highlight; }
 }
 

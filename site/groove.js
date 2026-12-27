@@ -272,12 +272,12 @@ let queuedScene = null;
 let sceneChain = [];
 let choosingScenes = false;
 let firstScene = null;
-const chainButton = document.querySelector("#chain-scenes");
 const holdButton = document.querySelector("#hold-pad");
 const latchShiftButton = document.querySelector("#latch-shift");
 const cancelSaveButton = document.querySelector("#cancel-save");
 
-chainButton.addEventListener("click", () => {
+function toggleChain() {
+  if (mode === "Patterns") return togglePadHold();
   choosingScenes = !choosingScenes;
   firstScene = null;
   report(
@@ -286,9 +286,9 @@ chainButton.addEventListener("click", () => {
       : "Scene selection cancelled.",
   );
   render();
-});
+}
 
-holdButton.addEventListener("click", () => {
+function togglePadHold() {
   if (pickHeldPad || held) {
     release();
     report(modes[mode]);
@@ -301,7 +301,8 @@ holdButton.addEventListener("click", () => {
       ? "Choose one end of the pattern chain."
       : "Choose a step or sample to hold.",
   );
-});
+}
+holdButton.addEventListener("click", togglePadHold);
 latchShiftButton.addEventListener("click", toggleShiftLatch);
 cancelSaveButton.addEventListener("click", cancelSave);
 
@@ -645,6 +646,8 @@ function sampleName(index) {
 
 function chooseMode(next, page = 0) {
   dropHold();
+  choosingScenes = false;
+  firstScene = null;
   mode = next;
   if (next === "Sidechain" && track < 4) sidePage = Math.floor(track / 2);
   copySource = null;
@@ -1537,10 +1540,10 @@ function arrow(direction) {
 }
 control(utility, "Octave down", "▼", () => arrow(-1));
 control(utility, "Octave up", "▲", () => arrow(1));
+const chainButton = control(utility, "Chain", "Chain", toggleChain);
 control(utility, "Step page 1–16", "1–16", () => {
   if (held?.kind === "step") dropHold();
-  if (mode === "Patterns") patternPage = 1 - patternPage;
-  else if (soundPageSize()) soundPage = (soundPage + 1) % soundPageCount();
+  if (soundPageSize()) soundPage = (soundPage + 1) % soundPageCount();
   else if (stepModes.has(mode)) {
     const current = pattern();
     if (clearing) {
@@ -2052,6 +2055,7 @@ document.addEventListener("focusin", (event) => {
 document.addEventListener("keydown", (event) => {
   if (event.key === "Tab") pointerKey = null;
   if (event.key === "Escape") {
+    if (choosingScenes) toggleChain();
     release();
     cancelSave();
   }
@@ -2177,15 +2181,15 @@ function render() {
   }
   const step = current.steps[selectedStep];
   const playing = Boolean(transport?.timer);
-  chainButton.hidden = mode !== "Mixer";
-  chainButton.setAttribute("aria-pressed", choosingScenes);
-  holdButton.hidden = mode !== "Patterns" && !stepModes.has(mode);
+  const patterns = mode === "Patterns";
+  const holding = pickHeldPad || Boolean(held?.latched);
+  chainButton.hidden = !patterns && mode !== "Mixer";
+  chainButton.textContent = patterns ? "Chain patterns" : "Chain scenes";
+  chainButton.disabled = clearing || copying;
+  setActive("Chain", patterns ? holding : choosingScenes);
+  holdButton.hidden = !stepModes.has(mode);
   holdButton.disabled = clearing || copying;
-  holdButton.textContent = mode === "Patterns" ? "Chain patterns" : "Hold pad";
-  holdButton.setAttribute(
-    "aria-pressed",
-    pickHeldPad || Boolean(held?.latched),
-  );
+  holdButton.setAttribute("aria-pressed", holding);
   latchShiftButton.hidden = mode === "Setup" || stickyShiftEnabled;
   latchShiftButton.setAttribute("aria-pressed", stickyShift);
   cancelSaveButton.hidden = !pendingSave;
@@ -2196,13 +2200,24 @@ function render() {
   setActive("Note", mode === "Note" || mode === "Expanded");
   setActive("Preset", mode === "Preset" || mode === "Sample Flip");
   setActive("Mixer", mode === "Mixer");
-  for (const [name, pan, label] of [
-    ["Octave down", true, "Channel pan"],
-    ["Octave up", false, "Channel levels"],
-  ]) {
+  for (const [pageIndex, [name, symbol, bank, label]] of [
+    ["Octave down", "▼", "1–4", "Channel pan"],
+    ["Octave up", "▲", "5–8", "Channel levels"],
+  ].entries()) {
     const button = controls.get(name);
-    button.setAttribute("aria-label", mode === "Mixer" ? label : name);
-    button.classList.toggle("active", mode === "Mixer" && pan !== mixPan);
+    button.textContent = patterns ? `${symbol} ${bank}` : symbol;
+    button.setAttribute(
+      "aria-label",
+      patterns ? `Pattern bank ${bank}` : mode === "Mixer" ? label : name,
+    );
+    if (patterns) setActive(name, patternPage === pageIndex);
+    else {
+      button.removeAttribute("aria-pressed");
+      button.classList.toggle(
+        "active",
+        mode === "Mixer" && (pageIndex === 0) !== mixPan,
+      );
+    }
   }
   setActive(
     "Effects",
@@ -2248,6 +2263,7 @@ function render() {
           ? "17–32"
           : "1–16";
   const page = controls.get("Step page 1–16");
+  page.hidden = !chainButton.hidden;
   page.textContent = pageLabel;
   page.dataset.steps = stepModes.has(mode)
     ? stepPage
@@ -2258,7 +2274,7 @@ function render() {
     : "";
   page.setAttribute(
     "aria-label",
-    `${pageLabel} · ${soundPageSize() ? "Sound bank" : mode === "Patterns" ? "Pattern bank" : "Step page"}`,
+    `${pageLabel} · ${soundPageSize() ? "Sound bank" : "Step page"}`,
   );
   tracks.forEach((name, index) => setActive(name, index === track));
   const context =
