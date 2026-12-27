@@ -174,7 +174,7 @@ export class GrooveAudio {
     if (this.context.state !== "running") await this.context.resume();
   }
 
-  setMasterFilter(value, immediate = false) {
+  setMasterFilter(value, immediate = false, time = this.context.currentTime) {
     const low =
       value < 0.5 ? 150 * 133 ** (value * 2) : this.context.sampleRate / 2;
     const high = value > 0.5 ? 10 * 350 ** ((value - 0.5) * 2) : 0;
@@ -182,9 +182,8 @@ export class GrooveAudio {
       this.filter.frequency.value = low;
       this.highpass.frequency.value = high;
     } else {
-      const now = this.context.currentTime;
-      this.filter.frequency.setTargetAtTime(low, now, 0.015);
-      this.highpass.frequency.setTargetAtTime(high, now, 0.015);
+      this.filter.frequency.setTargetAtTime(low, time, 0.015);
+      this.highpass.frequency.setTargetAtTime(high, time, 0.015);
     }
   }
 

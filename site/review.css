@@ -291,7 +291,13 @@ h1 { font-size: clamp(1.5rem, 4vw, 2.75rem); line-height: 1.05; letter-spacing: 
 .pad.scene-slot.selected, .pad.scene-slot.queued { color: #172315; background: #bede9d; }
 .pad.scene-slot.store { color: #221a10; background: #edbd7c; }
 .pad.project { color: #161917; background: var(--project-color, #f8f7e9); }
-.pad:is(.project, .dim)[aria-pressed="true"] { box-shadow: inset 0 0 0 2px currentColor; }
+.pad.project-empty { color: #e1ecf4; background: #244052; }
+.pad:is(.current-project, .project-queued) { color: #161917; background: #f8f7e9; }
+.pad.project-queued { border: 2px dashed currentColor; }
+.pad.project-armed { box-shadow: inset 0 0 0 2px currentColor; }
+.pad.project-saved { color: #172315; background: #bede9d; }
+.pad.project-off { color: #8e9891; background: #272b28; }
+.key.project-clear { color: #311419; background: #ff9297; }
 .pad.scene-slot.queued, .pad.queued-pattern { border: 2px dashed currentColor; }
 .pad.playing-pattern:not(.queued-pattern) { border: 2px solid currentColor; }
 .pad.effect { --effect: #f4b294; background: color-mix(in srgb, var(--effect) 26%, #272b28); }
@@ -299,7 +305,8 @@ h1 { font-size: clamp(1.5rem, 4vw, 2.75rem); line-height: 1.05; letter-spacing: 
 .pad.effect.selected, .pad.scene.tie { color: #221a10; background: var(--effect, #edbd7c); }
 @media (prefers-reduced-motion: no-preference) {
   .pad.playing-pattern:not(.locked-pattern), .pad.scene-slot.selected { animation: pad-pulse 1.25s ease-in-out infinite alternate; }
-  .pad.queued-pattern, .pad.scene-slot.queued { animation: pad-pulse .6s steps(1, end) infinite alternate; }
+  .pad.queued-pattern, .pad.scene-slot.queued, .pad.project-queued { animation: pad-pulse .6s steps(1, end) infinite alternate; }
+  .pad.project-armed, .pad.project-saved { animation: pad-pulse .45s steps(1, end) infinite alternate; }
   .key.save-pending, .key.save-complete { animation: pad-pulse .45s steps(1, end) infinite alternate; }
   @keyframes pad-pulse { to { filter: brightness(.72); } }
 }
@@ -411,7 +418,7 @@ html:has(.session-bar [data-state]:not([data-state="idle"])) { scroll-padding-to
 .workspace-close { grid-area: 1 / 1; justify-self: end; align-self: start; z-index: 1; }
 .workspace-close:has(button[hidden]) { display: none; }
 .workspace-close button { width: 44px; padding: 0; }
-#help-tools .tool-groups, #project-tools .tool-groups { grid-template-columns: 1fr; }
+#help-tools .tool-groups { grid-template-columns: 1fr; }
 #help-tools label { justify-self: start; }
 .shortcut-list {
   display: grid;
@@ -428,8 +435,6 @@ html:has(.session-bar [data-state]:not([data-state="idle"])) { scroll-padding-to
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: .45rem;
 }
-#project-tools .patch-fields > .control-actions { grid-column: 1 / -1; }
-.project-export { margin-block: .85rem .65rem; }
 #project-status:not(:empty), #export-status:not(:empty) { margin-top: .55rem; }
 #offline-status, .panel-note { color: var(--quiet); font-size: .8125rem; }
 #offline-status:not(:empty) + button { margin-top: .45rem; }
@@ -458,7 +463,7 @@ html:has(.session-bar [data-state]:not([data-state="idle"])) { scroll-padding-to
 .sample-number { color: var(--quiet); }
 .sample-slots button { min-width: 4.75rem; }
 .readout { max-width: 75%; text-align: end; }
-#confirm-change, #project-tools {
+#confirm-change {
   width: min(100% - 32px, 26rem);
   border: 1px solid #55594d;
   border-radius: 8px;
@@ -466,11 +471,9 @@ html:has(.session-bar [data-state]:not([data-state="idle"])) { scroll-padding-to
   padding: 1.25rem;
   overflow-wrap: anywhere;
 }
-#confirm-change::backdrop, #project-tools::backdrop { background: #080907b8; }
+#confirm-change::backdrop { background: #080907b8; }
 #confirm-change h2 { margin: 0 0 .5rem; font-size: 1.125rem; }
 #confirm-change form { display: flex; flex-wrap: wrap; justify-content: end; gap: .5rem; margin-top: 1rem; }
-.project-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: 1rem; }
-.project-dialog-header h2 { margin: 0; font-size: 1.125rem; }
 [hidden] { display: none !important; }
 @media (min-width: 1240px) {
   .workspace {

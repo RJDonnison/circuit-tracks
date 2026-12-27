@@ -5,6 +5,7 @@ import { customSampleCount, importSample } from "./samples.js";
 import { defaultChannel, defaultEffects, roomNames } from "./mix.js";
 import {
   backupBlob,
+  deleteProject,
   download,
   readBackup,
   projectSlots,
@@ -149,7 +150,7 @@ const modes = {
   "Sample Flip":
     "Pick a step above and assign a sample below. ▼ ▲ show more samples.",
   Projects:
-    "Press a saved slot to load it. Press Save twice to store to the outlined slot.",
+    "Choose a pad to load a project. Press Save twice to update the current slot, or press Save and choose a pad.",
   Setup:
     "Shift toggles Sticky Shift. Pad 24 dims the pads. FX toggles the master compressor. Press Play to exit.",
   Packs: "Choose a sound pack.",
@@ -228,6 +229,8 @@ let copySource = null;
 let samplePage = 0;
 let sidePage = 0;
 let projectPage = 0;
+let currentProject = 1;
+let queuedProject = null;
 let savedSlots = new Map();
 let mixPan = false;
 let fxType = "delay";
@@ -270,9 +273,6 @@ let sceneChain = [];
 let choosingScenes = false;
 let firstScene = null;
 const holdButton = document.querySelector("#hold-pad");
-const projectToolsButton = document.querySelector("#open-project-tools");
-const projectDialog = document.querySelector("#project-tools");
-const cancelSaveButton = document.querySelector("#cancel-save");
 
 function toggleChain() {
   if (mode === "Patterns") return togglePadHold();
@@ -301,13 +301,11 @@ function togglePadHold() {
   );
 }
 holdButton.addEventListener("click", togglePadHold);
-projectToolsButton.addEventListener("click", () => projectDialog.showModal());
-cancelSaveButton.addEventListener("click", cancelSave);
 
-function applyMix() {
+function applyMix(time) {
   if (!audio) return;
   for (const [index, state] of channels.entries()) {
-    audio.mix.setChannel(index, state, undefined, true);
+    audio.mix.setChannel(index, state, time, true);
   }
 }
 
@@ -340,6 +338,7 @@ function nextChainedScene(time) {
 }
 
 function queueScene(index) {
+  queuedProject = null;
   if (transport)
     transport.afterCycle = sceneChain.length > 1 ? nextChainedScene : null;
   if (transport?.timer) {
@@ -490,11 +489,11 @@ async function enableAudio() {
   return audio;
 }
 
-function applyMaster() {
+function applyMaster(time) {
   if (!audio) return;
-  const now = audio.context.currentTime;
+  const now = time ?? audio.context.currentTime;
   audio.output.gain.setTargetAtTime(volume, now, 0.015);
-  audio.setMasterFilter(filter);
+  audio.setMasterFilter(filter, false, now);
 }
 
 async function play() {
@@ -509,7 +508,8 @@ async function play() {
   if (transport?.timer) {
     capture.stop();
     transport.stop();
-    if (queuedScene != null) launchScene(queuedScene);
+    if (queuedProject) loadQueuedProject();
+    else if (queuedScene != null) launchScene(queuedScene);
     transport.boundary = null;
     transport.afterCycle = null;
     audio.mix.resetDuck();
@@ -673,7 +673,10 @@ function chooseMode(next, page = 0) {
   if (next === "Sidechain" && track < 4) sidePage = Math.floor(track / 2);
   copySource = null;
   soundPage = page;
-  if (next === "Projects") void refreshSlots();
+  if (next === "Projects") {
+    projectPage = Math.floor((currentProject - 1) / 32);
+    void refreshSlots();
+  }
   render();
   report(
     mode === "Preset" && track >= 4
@@ -954,6 +957,7 @@ function selectedNote(step) {
 }
 
 function pressPad(index, press) {
+  if (mode !== "Projects") cancelSave();
   if (pickHeldPad) {
     const target = holdTarget(index);
     if (target) hold({ ...target, latched: true });
@@ -1057,15 +1061,6 @@ function pressScene(scene) {
   } else selectScene(scene);
 }
 
-function pressSlot(slot) {
-  projectSlot.value = slot;
-  pendingSave = null;
-  render();
-  if (savedSlots.has(slotKey(slot)))
-    document.querySelector("#load-slot").click();
-  else report(`Slot ${slot} is empty. Press Save twice to store here.`);
-}
-
 // Holding a pad: press and hold with a pointer, or right-click to keep it held
 // with a mouse.
 function holdTarget(index) {
@@ -1166,6 +1161,11 @@ function control(container, name, label, action, secondary = "") {
     button.addEventListener("click", () => {
       if (mode === "Setup" && !["Shift", "Effects", "Play"].includes(name))
         return;
+      if (
+        name !== "Save" &&
+        !(mode === "Projects" && name.startsWith("Octave"))
+      )
+        cancelSave();
       action();
     });
   document.querySelector(container).append(button);
@@ -1275,7 +1275,8 @@ for (const [index, label] of [
     const { top, height } = dial.getBoundingClientRect();
     const position = (event.clientY - top) / height;
     const nudge =
-      mode === "Tempo" && (index === 1 || index === 2)
+      (pendingSave && index === 1) ||
+      (mode === "Tempo" && (index === 1 || index === 2))
         ? Number(input.step)
         : 0.05;
     if (position >= 0 && position < 0.4) adjust(drag.value + nudge);
@@ -1351,7 +1352,7 @@ function knob(index) {
       color: projectColors[saveColor],
       intensity: 1,
       value: saveColor / (projectColors.length - 1),
-      step: 1 / (projectColors.length - 1),
+      step: 0.0769,
       text: projectColorNames[saveColor],
       set: (value) => {
         saveColor = Math.round(value * (projectColors.length - 1));
@@ -1652,9 +1653,11 @@ control(
       clearing
         ? mode === "Mixer"
           ? "Pick a scene to clear."
-          : mode === "Note"
-            ? "Pick a step to clear, or press Step Page to keep only steps 1–16 in playback."
-            : "Pick a step or pattern to clear."
+          : mode === "Projects"
+            ? "Press the current project pad to clear its saved slot."
+            : mode === "Note"
+              ? "Pick a step to clear, or press Step Page to keep only steps 1–16 in playback."
+              : "Pick a step or pattern to clear."
         : "Clear cancelled.",
     );
   },
@@ -1691,7 +1694,7 @@ control(
     if (mode === "Setup") return;
     if (!shifted) return void saveSlot();
     setupReturn = { view: mode, page: soundPage };
-    pendingSave = null;
+    pendingSave = false;
     chooseMode("Setup");
   },
   "Setup",
@@ -1859,6 +1862,7 @@ for (const name of ["Clear", "Duplicate"]) {
     name,
     () => {
       if (shifted) return;
+      cancelSave();
       dropHold();
       clearTravel.clear();
       heldClear = clearing = name === "Clear";
@@ -2147,9 +2151,11 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault();
     if (!event.repeat) action();
   };
-  if (key === "p" || key === "P" || key === " ") return run(play);
+  if (key === "p" || key === "P" || key === " ")
+    return run(() => controls.get("Play").click());
   if (mode === "Setup") return;
-  if (key === "r" || key === "R") return run(recordAction);
+  if (key === "r" || key === "R")
+    return run(() => controls.get("Record").click());
   if (key.toLowerCase() === "t")
     return run(() => controls.get("Patterns").click());
   if (mode === "Patterns") {
@@ -2161,7 +2167,8 @@ document.addEventListener("keydown", (event) => {
   if (event.shiftKey) return;
   if (key === "PageUp") return run(() => arrow(1));
   if (key === "PageDown") return run(() => arrow(-1));
-  if (/^[1-8]$/.test(key)) return run(() => changeTrack(Number(key) - 1));
+  if (/^[1-8]$/.test(key))
+    return run(() => controls.get(tracks[Number(key) - 1]).click());
 
   const note = key.length === 1 ? noteKeys.indexOf(key.toLowerCase()) : -1;
   const playable =
@@ -2245,8 +2252,6 @@ function render() {
   setActive("Chain", patterns ? holding : choosingScenes);
   holdButton.disabled = !stepModes.has(mode) || clearing || copying;
   holdButton.setAttribute("aria-pressed", stepModes.has(mode) && holding);
-  projectToolsButton.hidden = mode !== "Projects";
-  cancelSaveButton.hidden = !pendingSave;
   syncToolButtons();
   setActive("Projects", mode === "Projects" || mode === "Packs");
   setActive("Tempo", mode === "Tempo");
@@ -2295,7 +2300,10 @@ function render() {
   setActive("Shift", mode === "Setup" ? stickyShiftEnabled : shifted);
   controls.get("Shift").classList.toggle("setup-toggle", mode === "Setup");
   controls.get("Effects").classList.toggle("setup-toggle", mode === "Setup");
-  controls.get("Save").classList.toggle("save-pending", pendingSave !== null);
+  controls.get("Save").classList.toggle("save-pending", pendingSave);
+  controls
+    .get("Clear")
+    .classList.toggle("project-clear", mode === "Projects" && clearing);
   main.classList.toggle("shifted", shifted);
   grid.classList.toggle("dim-pads", dimPads && mode !== "Setup");
   setActive("Clear", shifted ? metronome : clearing);
@@ -2487,15 +2495,29 @@ function render() {
       });
     } else if (mode === "Projects") {
       const slot = projectPage * 32 + index + 1;
-      const current = Number(projectSlot.value) === slot;
+      const current = currentProject === slot;
       const color = savedSlots.get(slotKey(slot));
       const saved = color !== undefined;
+      const queued = queuedProject?.slot === slot;
+      const state = clearing
+        ? current && saved
+          ? " current-project"
+          : " project-off"
+        : savedProjectFlash
+          ? current
+            ? " project-saved"
+            : " project-off"
+          : queued
+            ? " project-queued"
+            : current
+              ? " current-project"
+              : "";
       paintPad(
         index,
         `${slot}`,
-        `Project ${slot} · ${saved ? "saved" : "empty"}`,
-        saved ? "project" : "dim",
-        { pressed: current },
+        `Project ${slot} · ${queued ? "queued" : saved ? "saved" : "empty"}${current ? " · current" : ""}`,
+        `project${saved ? "" : " project-empty"}${state}${pendingSave && current ? " project-armed" : ""}`,
+        { pressed: current, disabled: clearing && !(current && saved) },
       );
       pads[index].style.setProperty(
         "--project-color",
@@ -2684,7 +2706,6 @@ function setTempo(value) {
   if (mode === "Tempo") render();
 }
 
-const projectSlot = document.querySelector("#project-slot");
 const projectMessage = document.querySelector("#project-status");
 const packStatus = document.querySelector("#pack-status");
 const demoStatus = document.querySelector("#demo-status");
@@ -2788,9 +2809,15 @@ sampleFile.addEventListener("change", async () => {
     projectBusy = false;
   }
 });
-for (let slot = 1; slot <= 64; slot++)
-  projectSlot.add(new Option(`Slot ${slot}`, slot));
-const projectColors = ["#f8f7e9", ...colors];
+const projectColors = [
+  "#f8f7e9",
+  ...colors,
+  "#578fff",
+  "#f08687",
+  "#f2ad60",
+  "#a5df73",
+  "#cf9ef0",
+];
 const projectColorNames = [
   "White",
   "Violet",
@@ -2801,10 +2828,17 @@ const projectColorNames = [
   "Yellow",
   "Purple",
   "Aqua",
+  "Deep blue",
+  "Red",
+  "Amber",
+  "Lime",
+  "Lilac",
 ];
-let pendingSave = null;
-let projectColor = 0;
-let saveColor = 0;
+const defaultProjectColor = 9;
+let pendingSave = false;
+let projectColor = defaultProjectColor;
+let saveColor = defaultProjectColor;
+let savedProjectFlash = false;
 let saveFlash;
 let projectBusy = false;
 let recoveryTimer;
@@ -2846,13 +2880,18 @@ async function confirmProjectLoad(title, action, status) {
 }
 
 function selectPack(index) {
-  if (pack !== index) audio?.selectPack(index);
+  if (pack !== index) {
+    audio?.selectPack(index);
+    currentProject = 1;
+    projectColor = defaultProjectColor;
+    cancelQueuedProject();
+  }
   pack = index;
   packButtons.forEach((button, index) => {
     button.setAttribute("aria-pressed", index === pack);
   });
   packStatus.textContent = "";
-  pendingSave = null;
+  pendingSave = false;
   soundPage = 0;
 }
 
@@ -2917,27 +2956,28 @@ function snapshot() {
     scenes,
     sceneChain,
     color: projectColor,
-    slot: projectSlot.value,
+    slot: String(currentProject),
   });
 }
 
-function restoreProject(project) {
+function restoreProject(project, { time, resume = false } = {}) {
   if (!validProject(project) || !Object.hasOwn(scales, project.scaleName)) {
     throw new Error("Invalid Groove project.");
   }
   const playing = Boolean(transport?.timer);
   const previousBpm = bpm;
-  if (playing) transport.stop();
+  cancelQueuedProject();
+  if (playing && time === undefined) transport.stop();
   if (transport) transport.boundary = null;
   if (transport) transport.afterCycle = null;
-  audio?.mix.resetDuck();
+  audio?.mix.resetDuck(time);
   const state = structuredClone(project);
   if (!state.bipolarDrumEQ) {
     for (const part of state.parts) upgradeSoundMacros(part);
   }
   if (!state.tripletRates) upgradeRates(state.parts);
   selectPack(state.pack ?? 0);
-  projectColor = state.color ?? 0;
+  projectColor = state.color ?? defaultProjectColor;
   applySamples(state.samples);
   legacyPlayers = state.players;
   parts.splice(0, 8, ...state.parts);
@@ -2957,30 +2997,35 @@ function restoreProject(project) {
   swing = state.swing ?? 50;
   if (playing) bpm = previousBpm;
   if (/^(?:[1-9]|[1-5][0-9]|6[0-4])$/.test(state.slot))
-    projectSlot.value = state.slot;
+    currentProject = Number(state.slot);
   bpm = Math.min(240, Math.max(40, bpm));
   document.querySelector("#bpm").textContent = bpm;
   slots = parts.map((part) => part.chain[0]);
   cursor = null;
   activeScene = queuedScene = null;
   stepPage = selectedStep = 0;
-  applyMaster();
-  applyMix();
-  audio?.mix.setEffects(effects, bpm);
+  applyMaster(time);
+  applyMix(time);
+  audio?.mix.setEffects(effects, bpm, time);
   if (transport) {
     transport.bpm = bpm;
     transport.swing = swing;
+    if (!playing) transport.paused = [];
   }
   if (playing) {
-    if (sceneChain.length) queueScene(sceneChain[0]);
-    transport.start();
+    if (sceneChain.length) {
+      launchScene(sceneChain[0], time);
+      transport.afterCycle = sceneChain.length > 1 ? nextChainedScene : null;
+    }
+    if (time === undefined) transport.start(resume, resume);
   }
   render();
 }
 
 function projectStatus(message) {
   projectMessage.textContent = message;
-  if (!projectDialog.open) report(message);
+  if (activeTool !== "help-tools" || !projectMessage.closest("details").open)
+    report(message);
 }
 
 function slotKey(slot) {
@@ -2989,83 +3034,150 @@ function slotKey(slot) {
 
 function cancelSave() {
   if (!pendingSave || projectBusy) return;
-  pendingSave = null;
-  if (document.activeElement === cancelSaveButton) controls.get("Save").focus();
+  pendingSave = false;
   render();
-  projectStatus("Save cancelled.");
+  report("Save cancelled.");
 }
 
-async function saveSlot() {
+async function saveSlot(slot = currentProject) {
   if (projectBusy) return;
-  const slot = projectSlot.value;
   const key = slotKey(slot);
-  const button = controls.get("Save");
-  clearTimeout(saveFlash);
-  button.classList.remove("save-complete");
-  if (pendingSave !== key) {
-    pendingSave = key;
+  if (!pendingSave) {
+    clearSaveFlash();
+    pendingSave = true;
     saveColor = projectColor;
+    if (mode === "Projects") projectPage = Math.floor((slot - 1) / 32);
     render();
-    projectStatus(
-      projectDialog.open
-        ? `Press Save again to write to slot ${slot}.`
-        : `Choose a project colour with Macro 1, then press Save again for slot ${slot}.`,
+    report(
+      mode === "Projects"
+        ? `Press Save again for slot ${slot}, or choose another pad. Macro 1 sets the colour.`
+        : `Press Save again for slot ${slot}. Macro 1 sets the colour.`,
     );
     return;
   }
   projectBusy = true;
   try {
-    const state = { ...snapshot(), color: saveColor };
+    const state = { ...snapshot(), slot: String(slot), color: saveColor };
     await writeProject(key, state);
+    currentProject = slot;
     projectColor = state.color;
     savedSlots.set(key, state.color);
-    pendingSave = null;
+    pendingSave = false;
+    savedProjectFlash = true;
     render();
-    button.classList.add("save-complete");
-    saveFlash = setTimeout(
-      () => button.classList.remove("save-complete"),
-      1100,
-    );
-    projectStatus(`Saved to slot ${slot}.`);
+    controls.get("Save").classList.add("save-complete");
+    saveFlash = setTimeout(() => {
+      clearSaveFlash();
+      if (mode === "Projects") render();
+    }, 1100);
+    report(`Saved to slot ${slot}.`);
+    await saveRecovery();
   } catch {
-    projectStatus("Could not save. Download a backup to keep your changes.");
+    report("Could not save. Download a backup from Help to keep your changes.");
   } finally {
     projectBusy = false;
   }
 }
 
-projectSlot.addEventListener("change", () => {
-  pendingSave = null;
-  render();
-});
-document.querySelector("#save-slot").addEventListener("click", saveSlot);
-document.querySelector("#load-slot").addEventListener("click", async () => {
+function clearSaveFlash() {
+  clearTimeout(saveFlash);
+  savedProjectFlash = false;
+  controls.get("Save").classList.remove("save-complete");
+}
+
+function emptyProject() {
+  const parts = newSession();
+  for (const [index, part] of parts.entries()) {
+    part.patterns[0] = newPattern();
+    if (index < 4) setTrackPreset(part, part.preset);
+  }
+  return {
+    version: 1,
+    pack,
+    samples,
+    bpm: 124,
+    swing: 50,
+    volume: 0.72,
+    filter: 0.5,
+    bipolarFilter: true,
+    bipolarDrumEQ: true,
+    tripletRates: true,
+    octave: -1,
+    scaleName: "Minor",
+    parts,
+    channels: Array.from({ length: 10 }, defaultChannel),
+    effects: defaultEffects(),
+    scenes: Array(16).fill(null),
+  };
+}
+
+function cancelQueuedProject() {
+  if (!queuedProject) return;
+  queuedProject = null;
+  transport.boundary = null;
+}
+
+function loadQueuedProject(time) {
+  const { slot, state } = queuedProject;
+  queuedProject = null;
+  loadProjectSlot(slot, state, { time });
+}
+
+function loadProjectSlot(slot, state, options) {
+  clearSaveFlash();
+  restoreProject({ ...state, slot: String(slot) }, options);
+  report(`Loaded project ${slot}.`);
+  void saveRecovery();
+}
+
+async function pressSlot(slot) {
   if (projectBusy) return;
-  projectBusy = true;
-  pendingSave = null;
-  render();
-  const slot = projectSlot.value;
-  try {
-    const project = await readProject(slotKey(slot));
-    if (project) {
-      if (
-        !(await confirmProjectLoad(
-          `Load slot ${slot}?`,
-          "Load slot",
-          projectStatus,
-        ))
-      )
-        return;
-      restoreProject(project);
-      await saveRecovery();
+  if (pendingSave) return saveSlot(slot);
+  if (clearing) {
+    const key = slotKey(slot);
+    if (slot !== currentProject || !savedSlots.has(key)) return;
+    projectBusy = true;
+    try {
+      await deleteProject(key);
+      savedSlots.delete(key);
+      projectColor = defaultProjectColor;
+      report(
+        `Project ${slot} cleared. Press Save twice to store the current session again.`,
+      );
+      void saveRecovery();
+    } catch {
+      report(`Could not clear project ${slot}.`);
+    } finally {
+      projectBusy = false;
+      clearing = heldClear;
+      render();
     }
-    projectStatus(project ? `Loaded slot ${slot}.` : `Slot ${slot} is empty.`);
+    return;
+  }
+  if (captureBlocksChange(report) || starting) return;
+  projectBusy = true;
+  const immediate = shifted;
+  try {
+    const state = (await readProject(slotKey(slot))) ?? emptyProject();
+    if (!validProject(state) || !Object.hasOwn(scales, state.scaleName))
+      throw new Error("Invalid Groove project.");
+    if (captureBlocksChange(report)) return;
+    cancelQueuedProject();
+    if (!transport?.timer || immediate) {
+      loadProjectSlot(slot, state, { resume: immediate });
+    } else {
+      queuedScene = null;
+      queuedProject = { slot, state };
+      transport.boundary = loadQueuedProject;
+      render();
+      report(`Project ${slot} queued.`);
+    }
   } catch {
-    projectStatus("Could not load the saved project.");
+    report("Could not load the project.");
   } finally {
     projectBusy = false;
   }
-});
+}
 
 const backupButton = document.querySelector("#backup");
 backupButton.addEventListener("click", async () => {

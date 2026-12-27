@@ -140,17 +140,6 @@
               <div class="board-actions">
                 <button
                   type="button"
-                  id="open-project-tools"
-                  aria-haspopup="dialog"
-                  hidden
-                >
-                  Project tools
-                </button>
-                <button type="button" id="cancel-save" hidden>
-                  Cancel save
-                </button>
-                <button
-                  type="button"
                   id="apply-update"
                   class="tool-primary"
                   hidden
@@ -252,8 +241,13 @@
                   Save), FX toggles the master compressor.
                 </p>
                 <p>
-                  For backups and WAV export, press Projects on the board and
-                  open Project tools.
+                  In Projects, a pad loads its slot; an empty pad starts a blank
+                  project. Use the arrows to switch between slots 1–32 and
+                  33–64. While playing, hold Shift to load immediately. Press
+                  Save twice to update the current slot, or press Save once and
+                  choose a Projects pad to save there. Macro 1 sets the colour
+                  while Save is armed. To delete the current save, press Clear,
+                  then its pad.
                 </p>
                 <p>
                   In Note view, click Clear, then Set 16 (the Step Page button)
@@ -306,92 +300,68 @@
                   <dt>Turn a dial</dt>
                   <dd>Drag, scroll, or tap up or down.</dd>
                 </dl>
+                <details class="tool-panel">
+                  <summary>Local backups</summary>
+                  <div class="control-actions">
+                    <button type="button" id="backup">Download backup</button>
+                    <button type="button" id="restore-button">
+                      Restore backup
+                    </button>
+                    <input
+                      type="file"
+                      id="restore"
+                      accept=".json,application/json"
+                      hidden
+                    />
+                  </div>
+                  <p id="project-status" role="status"></p>
+                  <p id="offline-status"></p>
+                </details>
+                <details class="tool-panel">
+                  <summary>Export WAV</summary>
+                  <div class="tool-body">
+                    <div class="patch-fields">
+                      <label
+                        >Arrangement
+                        <select id="export-arrangement">
+                          <option value="current">Current patterns</option>
+                          <option value="scenes">Scenes in pad order</option>
+                          <option value="chain">Scene chain</option>
+                        </select></label
+                      >
+                      <label
+                        >Bars per section
+                        <input
+                          type="number"
+                          id="export-bars"
+                          min="1"
+                          max="16"
+                          value="4"
+                      /></label>
+                      <label
+                        >WAV bit depth
+                        <select id="export-bits">
+                          <option>16</option>
+                          <option>24</option>
+                        </select></label
+                      >
+                      <button
+                        type="button"
+                        id="render-wav"
+                        class="tool-primary"
+                      >
+                        Export stereo WAV
+                      </button>
+                    </div>
+                    <p>Bit depth also applies to Record WAV.</p>
+                    <p id="export-status" role="status"></p>
+                  </div>
+                </details>
               </div>
             </section>
           </div>
         </aside>
       </div>
-      <dialog
-        class="tool-panel"
-        id="project-tools"
-        aria-labelledby="project-heading"
-      >
-        <div class="project-dialog-header">
-          <h2 id="project-heading">Project tools</h2>
-          <form method="dialog">
-            <button autofocus>Close</button>
-          </form>
-        </div>
-        <div class="tool-body">
-          <div class="tool-groups">
-            <fieldset class="field-group">
-              <legend>Slots</legend>
-              <div class="patch-fields">
-                <select id="project-slot" aria-label="Project slot"></select>
-                <div class="control-actions">
-                  <button type="button" id="save-slot" class="tool-primary">
-                    Save to slot
-                  </button>
-                  <button type="button" id="load-slot">Load slot</button>
-                </div>
-              </div>
-            </fieldset>
-            <fieldset class="field-group">
-              <legend>Backups</legend>
-              <div class="control-actions">
-                <button type="button" id="backup">Download backup</button>
-                <button type="button" id="restore-button">
-                  Restore backup
-                </button>
-                <input
-                  type="file"
-                  id="restore"
-                  accept=".json,application/json"
-                  hidden
-                />
-              </div>
-            </fieldset>
-          </div>
-          <p id="project-status" role="status"></p>
-          <details class="tool-panel project-export">
-            <summary>Export WAV</summary>
-            <div class="tool-body">
-              <div class="patch-fields">
-                <label
-                  >Arrangement
-                  <select id="export-arrangement">
-                    <option value="current">Current patterns</option>
-                    <option value="scenes">Scenes in pad order</option>
-                    <option value="chain">Scene chain</option>
-                  </select></label
-                >
-                <label
-                  >Bars per section
-                  <input
-                    type="number"
-                    id="export-bars"
-                    min="1"
-                    max="16"
-                    value="4"
-                /></label>
-                <label
-                  >WAV bit depth
-                  <select id="export-bits">
-                    <option>16</option>
-                    <option>24</option>
-                  </select></label
-                >
-                <button type="button" id="render-wav" class="tool-primary">
-                  Export stereo WAV
-                </button>
-              </div>
-              <p>Bit depth also applies to Record WAV.</p>
-              <p id="export-status" role="status"></p>
-            </div>
-          </details>
-          <p id="offline-status"></p>
-        </div>
-      </dialog>
       <dialog
         id="confirm-change"
         class="tool-panel"

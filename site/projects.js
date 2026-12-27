@@ -129,7 +129,7 @@ export function validProject(project) {
   if (!record(project) || project.version !== 1) return false;
   const { effects } = project;
   return (
-    (project.color === undefined || integer(project.color, 0, 8)) &&
+    (project.color === undefined || integer(project.color, 0, 13)) &&
     (project.pack === undefined ||
       integer(project.pack, 0, packNames.length - 1)) &&
     (project.samples === undefined ||
@@ -197,11 +197,18 @@ async function access(key, value) {
     );
     const store = transaction.objectStore("projects");
     const request =
-      value === undefined ? store.get(key) : store.put(value, key);
-    if (value?.color !== undefined && key !== "recovery") {
+      value === undefined
+        ? store.get(key)
+        : value === null
+          ? store.delete(key)
+          : store.put(value, key);
+    if (value === null || (value?.color !== undefined && key !== "recovery")) {
       const colors = store.get("slot-colors");
       colors.onsuccess = () => {
-        store.put({ ...colors.result, [key]: value.color }, "slot-colors");
+        const next = { ...colors.result };
+        if (value === null) delete next[key];
+        else next[key] = value.color;
+        store.put(next, "slot-colors");
       };
     }
     transaction.oncomplete = () => resolve(request.result);
@@ -230,6 +237,7 @@ export async function projectSlots() {
 
 export const readProject = (key) => access(key);
 export const writeProject = (key, project) => access(key, project);
+export const deleteProject = (key) => access(key, null);
 
 const maxClipEncoding = Math.ceil(maxClipBytes / 3) * 4;
 

@@ -90,8 +90,7 @@ export class Mix {
       this.setParameter(index, key, state[key], time, reset);
   }
 
-  setEffects(settings, bpm) {
-    const time = this.context.currentTime;
+  setEffects(settings, bpm, time = this.context.currentTime) {
     this.delay.delayTime.setTargetAtTime(
       (delayBeats[settings.delay] * 60) / bpm,
       time,

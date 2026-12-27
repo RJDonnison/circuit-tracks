@@ -71,6 +71,16 @@ try {
   resumed.start();
   resumeClock.currentTime = 0.25;
   assert.equal(resumed.cursor(0).index, 0);
+  resumeClock.currentTime = 0.36;
+  resumed.schedule();
+  resumeClock.currentTime = 0.39;
+  assert.equal(resumed.cursor(0).index, 1);
+  resumed.stop();
+  resumeParts[0].chain = [4];
+  resumed.start(true, true);
+  resumeClock.currentTime = 0.43;
+  assert.equal(resumed.cursor(0).slot, 4);
+  assert.equal(resumed.cursor(0).index, 1);
 } finally {
   resumed.stop();
 }

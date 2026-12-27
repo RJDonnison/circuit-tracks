@@ -194,19 +194,25 @@ export class Transport {
     this.paused = [];
   }
 
-  start(resume = false) {
+  start(resume = false, followChainPosition = false) {
     this.nextBeat = this.audio.context.currentTime + 0.035;
     this.lanes = this.parts.map((part, track) => {
       const frame = resume ? this.paused[track] : null;
-      const patternIndex = frame ? part.chain.indexOf(frame.slot) : -1;
+      const patternIndex = !frame
+        ? -1
+        : followChainPosition
+          ? frame.patternIndex % part.chain.length
+          : part.chain.indexOf(frame.slot);
       const pattern = part.patterns[part.chain[Math.max(patternIndex, 0)]];
       const order = patternIndex < 0 ? [] : patternOrder(pattern);
       const position =
         patternIndex < 0
           ? 0
-          : order[frame.position] === frame.index
-            ? frame.position
-            : Math.max(0, order.indexOf(frame.index));
+          : followChainPosition
+            ? frame.position % order.length
+            : order[frame.position] === frame.index
+              ? frame.position
+              : Math.max(0, order.indexOf(frame.index));
       return {
         nextTime: this.nextBeat,
         step: patternIndex < 0 ? 0 : frame.step,
@@ -317,6 +323,7 @@ export class Transport {
       lane.frames.push({
         index,
         slot,
+        patternIndex: lane.patternIndex,
         time: lane.nextTime,
         duration,
         position: lane.position,

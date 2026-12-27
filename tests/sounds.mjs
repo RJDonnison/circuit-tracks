@@ -141,8 +141,8 @@ assert(
 assert(validProject({ ...project, root: 11 }));
 assert(!validProject({ ...project, root: 12 }));
 assert(!validProject({ ...project, pack: packNames.length }));
-assert(validProject({ ...project, color: 8 }));
-assert(!validProject({ ...project, color: 9 }));
+assert(validProject({ ...project, color: 13 }));
+assert(!validProject({ ...project, color: 14 }));
 const automatedStep = project.parts[0].patterns[0].steps[0];
 automatedStep.mix = { level: 0.6, pan: -0.3, delay: 0.4, reverb: 0.1 };
 assert(validProject(project));
@@ -167,7 +167,10 @@ const presetSounds = new Set();
 for (const bank of packNames.keys()) {
   for (let index = 0; index < patchCount; index++) {
     const { name, macros, ...sound } = makePatch(index, bank);
-    assert(/^[A-Z][a-z]+ (Bass|Keys|Pad|Pluck|Lead|Bell|Organ|Strings)$/.test(name), name);
+    assert(
+      /^[A-Z][a-z]+ (Bass|Keys|Pad|Pluck|Lead|Bell|Organ|Strings)$/.test(name),
+      name,
+    );
     presetNames.add(name.toLowerCase());
     presetSounds.add(JSON.stringify(sound));
   }
