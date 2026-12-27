@@ -338,11 +338,6 @@ main { margin-block: clamp(12px, 5vh, 64px); }
 .key:enabled:active, .pad:enabled:active { translate: 0 1px; filter: brightness(1.22); }
 .key:disabled { color: #a6aea3; }
 .instrument:focus, .instrument :is(.key, .pad):focus { outline: none; }
-.tempo-field input:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 1px;
-  z-index: 1;
-}
 .encoder { position: relative; min-width: 0; }
 .encoder input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
 .pad.cursor.recording { background: #ff9297; }
@@ -351,9 +346,6 @@ main { margin-block: clamp(12px, 5vh, 64px); }
 .pad.outside.hit:not(.cursor) { color: #f7d5d7; background: #683c42; }
 .pad.boundary:not(.cursor) { color: #221a10; background: #e9c898; }
 .pad { overflow-wrap: anywhere; padding-inline: .12cqw; }
-.tempo-field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5em 1em; margin-top: 12px; }
-.tempo-field[hidden] { display: none; }
-.tempo-field input { font: inherit; inline-size: 5em; }
 .session-bar {
   display: flex;
   flex-wrap: wrap;

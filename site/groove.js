@@ -2249,7 +2249,6 @@ function render() {
   cancelSaveButton.hidden = !pendingSave;
   syncToolButtons();
   setActive("Projects", mode === "Projects" || mode === "Packs");
-  tempoField.hidden = mode !== "Tempo";
   setActive("Tempo", mode === "Tempo");
   setActive("Note", mode === "Note" || mode === "Expanded");
   setActive("Preset", mode === "Preset" || mode === "Sample Flip");
@@ -2658,10 +2657,6 @@ function shortTrack(index) {
   return `${index < 2 ? "S" : index < 4 ? "M" : "D"}${index < 4 ? (index % 2) + 1 : index - 3}`;
 }
 
-const tempo = document.querySelector("#tempo");
-const swingField = document.querySelector("#swing");
-const tempoField = document.querySelector("#tempo-field");
-controls.get("Tempo").setAttribute("aria-controls", "tempo-field");
 const tempoDigits = [
   ["111", "101", "101", "111"],
   ["010", "010", "010", "010"],
@@ -2677,39 +2672,17 @@ const tempoDigits = [
 
 function setSwing(value) {
   swing = value;
-  if (swingField.valueAsNumber !== swing) swingField.value = swing;
   if (transport) transport.swing = value;
   renderKnob(2);
 }
 
 function setTempo(value) {
   bpm = value;
-  if (tempo.valueAsNumber !== bpm) tempo.value = bpm;
   document.querySelector("#bpm").textContent = bpm;
   if (transport) transport.bpm = bpm;
   audio?.mix.setEffects(effects, bpm);
   if (mode === "Tempo") render();
 }
-tempo.addEventListener("input", () => {
-  if (tempo.value && tempo.validity.valid) setTempo(tempo.valueAsNumber);
-});
-tempo.addEventListener("change", () => {
-  if (!tempo.value || !tempo.validity.valid) tempo.value = bpm;
-});
-swingField.addEventListener("input", () => {
-  if (!swingField.value || !swingField.validity.valid) return;
-  setSwing(swingField.valueAsNumber);
-});
-swingField.addEventListener("change", () => {
-  if (!swingField.value || !swingField.validity.valid) swingField.value = swing;
-});
-tempoField.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !event.defaultPrevented) {
-    event.preventDefault();
-    chooseMode(tempoReturn.view, tempoReturn.page);
-    controls.get("Tempo").focus();
-  }
-});
 
 const projectSlot = document.querySelector("#project-slot");
 const projectMessage = document.querySelector("#project-status");
@@ -2982,12 +2955,10 @@ function restoreProject(project) {
   root = state.root ?? 0;
   if (!state.bipolarFilter) filter /= 2;
   swing = state.swing ?? 50;
-  swingField.value = swing;
   if (playing) bpm = previousBpm;
   if (/^(?:[1-9]|[1-5][0-9]|6[0-4])$/.test(state.slot))
     projectSlot.value = state.slot;
-  bpm = Math.min(Number(tempo.max), Math.max(Number(tempo.min), bpm));
-  tempo.value = bpm;
+  bpm = Math.min(240, Math.max(40, bpm));
   document.querySelector("#bpm").textContent = bpm;
   slots = parts.map((part) => part.chain[0]);
   cursor = null;
