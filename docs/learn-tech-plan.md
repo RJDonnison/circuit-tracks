@@ -1,0 +1,143 @@
+# Groove Learn technical plan
+
+How to build the [Learn plan](learn-plan.md). Stay with plain JavaScript modules,
+as the app does today, with no new runtime dependencies.
+
+## Screens
+
+| Screen | Where | Contents |
+| --- | --- | --- |
+| Lesson list | Tool panel | Three tabs, lessons, progress |
+| Watch | Board area | Video, captions, replay, speed; "Practise it" in the panel |
+| Practise | Tool panel beside the live board | One instruction, progress, hint, show me, hardware tip |
+| Song | Tool panel | Part tracker, rule list, optional ideas |
+| Phone | Below the board | The practice card |
+
+On a 390 px phone the pads are about 31 px wide, below the 44 px touch target.
+Try the first lesson on a real phone; landscape may need to be suggested.
+
+## Files
+
+```
+site/learn/panel.js      lesson list, watch and practice views
+site/learn/engine.js     steps, checks, hints, progress
+site/learn/checks.js     small musical checks (pure functions)
+site/learn/lessons/      one module per lesson, plus an index
+tools/make-videos.mjs    builds video and captions from the lessons
+tests/lessons.mjs        plays every lesson and confirms it passes
+```
+
+The existing `site/learn.js` and walkthrough files can go once these replace them.
+
+## One lesson, three uses
+
+A lesson drives practice, video and test, so they cannot drift apart.
+
+```js
+export default {
+  id: "basics-first-beat",
+  title: "Your first beat",
+  hardware: "Select Drum 1 and Note. The top two rows are the steps.",
+  start: emptyProject,
+  steps: [
+    {
+      say: "Tap steps 1, 5, 9 and 13 to put a kick on every beat.",
+      highlight: ["step:1", "step:5", "step:9", "step:13"],
+      demo: ["step:1", "step:5", "step:9", "step:13"],
+      check: hitsOn("drum1", [0, 4, 8, 12]),
+    },
+    {
+      say: "Press Play and listen.",
+      highlight: ["play"],
+      demo: ["play", { wait: 4000 }],
+      check: (state) => state.playing,
+    },
+  ],
+};
+```
+
+- **Control IDs:** add `data-control` to pads and buttons. Labels such as "Play
+  Granite kick" change with the sound pack, so they are poor selectors. A pad's
+  ID must follow its current view.
+- **Checks:** read a copy of project state plus `playing`. Call the engine from
+  `render()`, as the old exercises did.
+- **Song rules:** the same checks, with choices left open (for example, at least
+  four hat hits anywhere).
+
+## Keeping the learner's song safe
+
+This is the riskiest part. The app saves on every click, and `saveRecovery`
+writes a recovery copy even when no project slot is selected.
+
+1. Flush any pending save, then keep a snapshot and the current slot.
+2. Set a practice flag **inside** `saveRecovery` so it writes to a separate
+   practice record. `pagehide` and `visibilitychange` go through the same gate.
+3. Disable Save, Projects, Share and backup restore during practice.
+4. On exit or reload, restore the learner's project and slot before clearing
+   the flag.
+
+Test: start practice, edit, reload, exit, and compare the original project byte
+for byte. Do the same with playback running and with two tabs open.
+
+## Automatic video generation
+
+`node tools/make-videos.mjs [lesson-id]`
+
+1. Serve `site/` locally and open it in Chromium with Playwright.
+2. Load the lesson's starting project.
+3. Give the app one shared `AudioContext` and copy its output to a
+   `MediaRecorder`, with a silent source to keep the stream running.
+4. Flash the screen and beep together.
+5. Play each step's `demo`, drawing the highlight and a tap marker. Note the
+   time of each caption.
+6. Flash and beep again, then stop.
+7. With ffmpeg, align sound to picture on the first marker, check drift with the
+   second, trim both, and write MP4 (H.264 and AAC), WebVTT captions and a
+   poster image.
+8. Fail if drift is over 40 ms, the audio is silent or clips, or a lesson check
+   does not pass at the end.
+
+### What the first test showed
+
+A throwaway script ran steps 3 to 7 against the current app (900 × 700, headless
+Chromium, one Linux machine):
+
+| Measure | Result |
+| --- | --- |
+| Drift between the two markers | 19 ms over 10.7 s |
+| Kicks that could be told apart from the bass | 10, each within 30 ms of its pad lighting |
+| Output | 10 s, 216 KB |
+
+- Without the silent source, the recorder skipped the quiet start and drift was
+  3.7 s. Keep it, and keep the drift check.
+- The test had no highlights or tap marker, and used the default project.
+- It has not been run in GitHub Actions or on longer videos.
+
+### Publishing
+
+Build videos in the Pages workflow and add them to the deployed `site/`, so no
+binaries are committed. Add Node, Playwright, Chromium and ffmpeg steps, with a
+dev-only `package.json` to pin versions. Prove this on a branch first. If runner
+timing is unreliable, build locally and attach the files to a release instead.
+
+Keep videos out of the service worker's `shell` list. Download on request into a
+separate cache that survives app updates, and answer Safari's range requests
+from the cached file.
+
+## Build order
+
+| PR | Contents | Done when |
+| --- | --- | --- |
+| 1 | `data-control` IDs, practice isolation | Isolation tests pass |
+| 2 | Lesson format, engine, checks, first beat, lesson test | The lesson passes in a browser test |
+| 3 | Video generator and workflow step | CI builds lesson 1 within the drift limit |
+| 4 | Lesson list, watch and practice screens, progress, offline download | Keyboard, touch and offline checked |
+| 5 | "Home note" melody lesson | Accepts more than one valid line |
+| 6 | House song in parts, with saving between parts | A beginner can finish it |
+
+Then try all three with a beginner before writing more lessons.
+
+## Open questions
+
+- Captions only, or a spoken voice as well?
+- How many hits or notes should each open choice require?

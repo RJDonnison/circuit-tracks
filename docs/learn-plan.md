@@ -1,78 +1,107 @@
 # Groove Learn plan
 
-Build from Groove's existing five guided exercises and captioned walkthrough.
-The course should take a new player from a first beat to an original arranged
-song, with a parallel path for the physical Novation Circuit Tracks. Keep Learn
-optional so the board is always the primary instrument. Use the
-[approved dropdown layout](dropdown-ui-plan.md) before recording final lessons.
+Teach a total beginner to use Groove, write a melody and finish a song. Each
+lesson is a short generated video, then practice on the real board. Learn stays
+optional: the board is the main instrument. The
+[technical plan](learn-tech-plan.md) covers how to build it.
 
-## Curriculum
+## Decisions
 
-Plan for 32 short lessons across eight modules. Give each lesson a focused video,
-a practice exercise and a challenge or musical variation.
-
-| Module | Four lessons |
+| Topic | Decision |
 | --- | --- |
-| Getting started | Controls; beats/bars/steps; first kick pattern; tempo and swing |
-| Drum programming | Kit selection; full beat; velocity and microsteps; Sample Flip |
-| Melody | Notes and octaves; scales and roots; basslines; chords and melodies |
-| Sound design | Oscillators; filters; envelopes and modulation; macros and patches |
-| Advanced sequencing | Duplication; pattern lengths and rates; probability and mutation; automation |
-| Mixing | Levels and panning; delay and reverb; sidechain; master processing |
-| Arrangement | Song structure; scenes; scene chains; transitions |
-| Performance and production | Live performance; sampling; saves/backups/export; an independent final song |
+| Learner | Total beginners: no music or groovebox knowledge assumed |
+| Format | Short video, then practice |
+| Videos | Generated files, rebuilt by a script when the interface changes |
+| Theory | Light: introduce root, scale and chord only when a lesson needs them |
+| Song freedom | Guided with choices: check genre rules, not exact notes |
+| Genres | House, lo-fi / trip hop, techno, drum and bass |
+| Circuit Tracks | Optional short text tip on each lesson |
+| First build | One lesson from each set |
 
-Create six original teaching projects: First Light (house), Concrete (techno),
-Afterglow (ambient), Low Tide (downtempo), Night Drive (synthwave) and Signal
-Bloom (breakbeat). Include a starter, checkpoints, a complete arrangement, a
-challenge variation and a downloadable stereo mix for each.
+## Starting point
 
-## Watch, practice and challenge
+The app has no lessons today. Five guided exercises and a walkthrough were added
+in `52ec6d5` and unhooked in `d3cc730`. `site/learn.js` and the walkthrough
+files remain unused. Reuse the idea of checking real project state. Rewrite the
+lesson text and replace the old video.
 
-- **Watch:** short, captioned videos with transcripts and original sound examples.
-  Provide speed controls, replay, and no autoplay.
-- **Practice:** keep the actual Groove board operable and use a named objective,
-  control highlights, step feedback and progressively more explicit hints.
-  Validate musical outcomes against real app state. Offer an optional demo when
-  stuck and keep mistakes reversible.
-- **Challenge:** start with a goal and minimal guidance. Credit different valid
-  solutions, with hints available on request.
-- Preserve the active song before entering practice. Keep practice edits and
-  progress separate, restore both across reloads or updates, and let users leave
-  or save a practice project independently. Keep progress local and support
-  portable backups and selective offline media downloads.
+## Lesson shape
 
-## Original generated assets
+1. **Watch:** 30–60 seconds, captioned, no autoplay, replayable.
+2. **Do:** one goal at a time on the board, with the relevant pads highlighted.
+3. **Check:** pass on the musical result, so any route to it counts.
+4. **Play:** one small change of the learner's own, then hear it.
 
-Define lessons as timestamped scripted board actions, instructional text, audio
-examples and hardware equivalents. Render the real board with programmatically
-drawn overlays, gesture cues, pad and playhead states, waveforms, envelopes and
-diagrams. Generate all music and audio demonstrations from original sequences and
-Groove sounds; create captions, transcripts and video files from the same lesson
-definitions. No borrowed footage, manufacturer artwork, factory sounds or
-recognizable songs. Keep asset provenance and regeneration instructions. Start
-with text and musical demonstrations; narration is optional.
+Hints appear on request. Each lesson starts from its own prepared project, so
+lessons can be taken in any order, with a suggested order shown.
 
-## Circuit Tracks companion
+## Set 1: Learn the groovebox
 
-Draw original diagrams with the verified button layout and label press, hold,
-Shift and expected LED states. Link to the relevant official manual section.
-Explain where the workflows differ: two onboard synths and two MIDI tracks,
-external audio inputs, device packs and projects, companion patch editing, and
-recording the device output instead of browser WAV export. Hardware steps are
-self-confirmed; verify them against the official guide and exercise them on the
-physical unit when available. Flag mappings not tested on hardware.
+| # | Lesson | Passes when |
+| --- | --- | --- |
+| 1 | Your first beat | A kick on every beat, and Play has been pressed |
+| 2 | Four drums | Kick, snare and hat tracks each have hits |
+| 3 | Synths and notes | A synth track has notes on three or more steps |
+| 4 | Changing sounds | A preset and a macro dial have been changed |
+| 5 | Shaping steps | One step has a changed velocity and one a changed gate |
+| 6 | Patterns | A copy differs from its original and the two are chained |
+| 7 | Mixer and effects | A level is changed and a send is used |
+| 8 | Scenes and saving | Two different scenes are saved and the project is kept |
 
-## Sequence and release checks
+## Set 2: Create melodies
 
-1. Audit supported actions and hardware mappings. Confirm the dropdown layout.
-2. Build the course browser, progress, isolated practice and interaction checks.
-3. Generate one end-to-end lesson and validate the rendering/caption pipeline.
-4. Build lesson batches 1–8, 9–16, 17–24 and 25–32, including the hardware
-   companion and six teaching projects.
-5. Verify all objectives, captions/transcripts, asset provenance, keyboard and
-   touch operation, reduced motion, offline media, practice recovery across
-   reloads and updates, and the original project's safe restoration. Test on
-   desktop and tablets and report physical-device gaps separately.
-6. Commit by phase and run local checks. When publication is authorized, deploy
-   through GitHub Actions and check the live course as well as offline playback.
+| # | Lesson | Idea introduced | Passes when |
+| --- | --- | --- | --- |
+| 1 | Home note | Root | A short line starts and ends on the root |
+| 2 | Safe notes | Scale | Five or more notes using two or more pitches |
+| 3 | Rhythm | Gaps and long notes | Has a rest and a longer note |
+| 4 | Repeat and change | Motif | The second half repeats the first with a change |
+| 5 | Bass and lead | Register | Bass sits below the lead and both play |
+| 6 | Chords | Chord | A three-note chord, then a second chord |
+
+## Set 3: Make full songs
+
+Every song follows the same path: drums, bass, chords or lead, variation, then
+scenes for intro, main, break and ending. Each step checks a genre rule and
+leaves the rest to the learner. Tempo ranges are teaching choices.
+
+| Song | Tempo | Fixed rules | Learner chooses |
+| --- | --- | --- | --- |
+| House | 118–128 | Kick on each beat, clap on beats 2 and 4 | Hats, bassline, chords, sounds |
+| Lo-fi / trip hop (Cassette pack) | 70–90 | Swing on, snare backbeat | Kick placement, chords, melody |
+| Techno | 128–140 | Steady kick, one part that changes over time | Percussion, riff, automation |
+| Drum and bass | 165–178 | Snare on beats 2 and 4, syncopated kick | Break details, bass, lead |
+
+## First build: one lesson from each set
+
+Build these three and try them on a beginner before writing the rest:
+
+- Set 1, lesson 1: Your first beat
+- Set 2, lesson 1: Home note
+- Set 3: House
+
+| Step | Work | Done when |
+| --- | --- | --- |
+| 1 | Lesson definition: one data file per lesson with text, actions, captions, checks and hardware tip | The same file drives practice and video |
+| 2 | Practice mode: separate practice project, highlights, checks, exit | The learner's own song is unchanged after exit or reload |
+| 3 | Video proof: a script plays lesson 1 on the real app and records picture, sound and captions | One command rebuilds it with sound in time |
+| 4 | Learn panel: three sets, lesson list, local progress | Works with keyboard and touch |
+| 5 | The other two lessons, then a beginner trial | Notes on where they got stuck |
+
+## Risks to settle early
+
+- **Autosave:** practice must never write over the learner's saved project.
+- **Video sound:** browser screen recorders may not capture audio. Prove a way
+  to record or render the audio and join it to the picture before writing videos.
+- **Size:** do not precache every video. Download lessons for offline use on
+  request.
+- **House length:** a full song is too long for one sitting. Split it into
+  parts of one video and one practice each, and save between parts.
+- **Hardware tips:** check each against the official guide and mark those not
+  tried on a real unit.
+
+## Checks before release
+
+Every check accepts more than one valid answer where the lesson allows it.
+Captions match the video, progress and practice work offline, reduced motion is
+respected, and desktop and tablets are tested.
