@@ -3046,7 +3046,6 @@ async function saveSlot(slot = currentProject) {
     clearSaveFlash();
     pendingSave = true;
     saveColor = projectColor;
-    if (mode === "Projects") projectPage = Math.floor((slot - 1) / 32);
     render();
     report(
       mode === "Projects"
