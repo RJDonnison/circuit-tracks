@@ -1,4 +1,4 @@
-import { HATS, KICK, notes } from "../checks.js";
+import { HATS, KICK, notes, pattern } from "../checks.js";
 import { enterNote, play, setNotes, source } from "./shared.js";
 
 export default {
@@ -18,7 +18,9 @@ export default {
       highlight: ["hold-pad", "step:1", "note:48"],
       demo: enterNote(1, 48),
       check: (state) =>
-        notes(state, 0)[0]?.notes.some((note) => note % 12 === state.root),
+        pattern(state, 0).steps[0].notes.some(
+          (note) => note % 12 === state.root,
+        ),
     },
     {
       say: "Put a different note in the middle. End on any C to bring the line home.",

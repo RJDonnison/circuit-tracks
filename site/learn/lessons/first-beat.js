@@ -18,8 +18,8 @@ export default {
     play,
     {
       say: "Add one kick between the beats and listen to how the rhythm changes.",
-      hint: "Try step 15.",
-      highlight: ["step:15"],
+      hint: "Try step 15. If playback is stopped, press Play.",
+      highlight: ["step:15", "play"],
       demo: ["step:15", wait(4400)],
       check: (state) =>
         state.playing &&

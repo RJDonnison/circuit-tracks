@@ -75,11 +75,12 @@ async function lessonMedia(request) {
   if (!range) return response;
   const blob = await response.blob();
   const match = /^bytes=(\d*)-(\d*)$/.exec(range);
-  const start = !match
-    ? NaN
-    : match[1]
-      ? Number(match[1])
-      : Math.max(0, blob.size - Number(match[2]));
+  const start =
+    !match || (!match[1] && !match[2])
+      ? NaN
+      : match[1]
+        ? Number(match[1])
+        : Math.max(0, blob.size - Number(match[2]));
   const end =
     match?.[1] && match[2]
       ? Math.min(Number(match[2]), blob.size - 1)
