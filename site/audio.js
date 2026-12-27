@@ -236,7 +236,7 @@ export class GrooveAudio {
       };
       if (path.offset) source.start(start, path.offset);
       else source.start(start);
-      source.stop(end);
+      if (Number.isFinite(end)) source.stop(end);
     }
     return voice;
   }
@@ -274,9 +274,10 @@ export class GrooveAudio {
     const last = this.previous[track];
     const legato =
       patch.mode === "legato" && last?.start <= time && last.holdUntil > time;
+    const releases = gate === Infinity ? [] : null;
     for (const note of pitches) {
       const glideFrom = !poly && last?.start <= time ? last.note : note;
-      this.triggerSynth(
+      const release = this.triggerSynth(
         track,
         note,
         glideFrom,
@@ -288,12 +289,19 @@ export class GrooveAudio {
         velocity,
         fromTransport,
       );
+      releases?.push(release);
     }
-    this.previous[track] = {
+    const current = {
       note: pitches.at(-1),
       start: time,
       holdUntil: time + gate,
     };
+    this.previous[track] = current;
+    if (releases)
+      return () => {
+        current.holdUntil = this.context.currentTime;
+        for (const release of releases) release();
+      };
   }
 
   triggerSynth(
@@ -377,10 +385,14 @@ export class GrooveAudio {
     }
     const amp = context.createGain();
     const channel = this.mix.channels[track];
-    path.level
-      .connect(amp)
-      .connect(fromTransport ? channel.input : channel.live);
+    const releaseGain = gate === Infinity ? context.createGain() : null;
+    const output = fromTransport ? channel.input : channel.live;
     path.nodes.push(amp);
+    path.level.connect(amp);
+    if (releaseGain) {
+      amp.connect(releaseGain).connect(output);
+      path.nodes.push(releaseGain);
+    } else amp.connect(output);
     if (params.motion > 0) {
       const lfo = context.createOscillator();
       const depth = context.createGain();
@@ -412,12 +424,14 @@ export class GrooveAudio {
       sustain,
       time + attack + decay,
     );
-    path.level.gain.setValueAtTime(sustain, time + gate);
-    path.level.gain.exponentialRampToValueAtTime(
-      levelFloor,
-      time + gate + release,
-    );
-    this.startVoice(
+    if (!releaseGain) {
+      path.level.gain.setValueAtTime(sustain, time + gate);
+      path.level.gain.exponentialRampToValueAtTime(
+        levelFloor,
+        time + gate + release,
+      );
+    }
+    const voice = this.startVoice(
       path,
       sources,
       time,
@@ -425,6 +439,14 @@ export class GrooveAudio {
       fromTransport,
       this.voices[track],
     );
+    if (releaseGain)
+      return () => {
+        if (voice.end !== Infinity) return;
+        const at = Math.max(time, context.currentTime);
+        releaseGain.gain.setValueAtTime(1, at);
+        releaseGain.gain.exponentialRampToValueAtTime(levelFloor, at + release);
+        voice.stop(at + release);
+      };
   }
 
   triggerDrum(track, settings, sample, time, velocity, fromTransport) {

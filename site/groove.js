@@ -207,6 +207,7 @@ let dimPads = false;
 let setupReturn = null;
 let tempoReturn;
 const shiftKeys = new Set();
+const livePresses = new Map();
 let fixed = false;
 let viewLock = false;
 let stepPage = 0;
@@ -271,7 +272,6 @@ let firstScene = null;
 const holdButton = document.querySelector("#hold-pad");
 const projectToolsButton = document.querySelector("#open-project-tools");
 const projectDialog = document.querySelector("#project-tools");
-const latchShiftButton = document.querySelector("#latch-shift");
 const cancelSaveButton = document.querySelector("#cancel-save");
 
 function toggleChain() {
@@ -302,7 +302,6 @@ function togglePadHold() {
 }
 holdButton.addEventListener("click", togglePadHold);
 projectToolsButton.addEventListener("click", () => projectDialog.showModal());
-latchShiftButton.addEventListener("click", toggleShiftLatch);
 cancelSaveButton.addEventListener("click", cancelSave);
 
 function applyMix() {
@@ -597,7 +596,7 @@ function pattern() {
   return parts[track].patterns[slots[track]];
 }
 
-async function audition(index, note, previewSound) {
+async function audition(index, note, previewSound, press) {
   const part = parts[index];
   part.note = note;
   const position =
@@ -623,18 +622,20 @@ async function audition(index, note, previewSound) {
   }
   try {
     await enableAudio();
+    if (press?.cancelled) return;
     const time = audio.context.currentTime + 0.004;
     if (previewSound === undefined) pump(index, time);
-    audio.trigger(
+    const releaseVoice = audio.trigger(
       index,
       [note],
       time,
-      0.2,
+      press ? (press.duration ?? Infinity) : 0.2,
       part.settings,
       false,
       1,
       previewSound ?? part.patch ?? part.preset,
     );
+    if (press) press.releaseVoice = releaseVoice;
   } catch {
     report("Audio could not start. Tap a playable pad to retry.");
   }
@@ -952,7 +953,7 @@ function selectedNote(step) {
     : step.notes[0];
 }
 
-function pressPad(index) {
+function pressPad(index, press) {
   if (pickHeldPad) {
     const target = holdTarget(index);
     if (target) hold({ ...target, latched: true });
@@ -1012,7 +1013,7 @@ function pressPad(index) {
     changePack(index);
     render();
   } else if (mode === "Expanded") {
-    if (track < 4) void audition(track, keyboardNote(index));
+    if (track < 4) void audition(track, keyboardNote(index), undefined, press);
     else {
       changeTrack(index - 24);
       void audition(track, 0);
@@ -1028,7 +1029,7 @@ function pressPad(index) {
       held.used = true;
       render();
       recoverSoon();
-    } else void audition(track, keyboardNote(index));
+    } else void audition(track, keyboardNote(index), undefined, press);
   }
 }
 
@@ -1702,7 +1703,7 @@ control(
   () => cycleView("Projects", "Packs"),
   "Packs",
 );
-control(utility, "Shift", "Shift", () => {
+const shiftControl = control(utility, "Shift", "Shift", () => {
   if (mode === "Setup") {
     stickyShiftEnabled = !stickyShiftEnabled;
     stickyShift = false;
@@ -1715,11 +1716,17 @@ control(utility, "Shift", "Shift", () => {
     return;
   }
   if (!stickyShiftEnabled) {
-    report("Hold Shift, or use Latch Shift below the board.");
+    report("Hold Shift, or right-click Shift to latch it.");
     return;
   }
   toggleShiftLatch();
-}).setAttribute("aria-keyshortcuts", "Shift");
+});
+shiftControl.setAttribute("aria-keyshortcuts", "Shift");
+shiftControl.addEventListener("contextmenu", (event) => {
+  if (mode === "Setup" || event.pointerType === "touch") return;
+  event.preventDefault();
+  toggleShiftLatch();
+});
 
 function toggleShiftLatch() {
   stickyShift = !stickyShift;
@@ -1966,6 +1973,40 @@ tracks.forEach((label, index) => {
 });
 updateShortcutLabels();
 
+function paintLivePress(index) {
+  pads[index].classList.toggle(
+    "live-press",
+    [...livePresses.values()].some(
+      (press) =>
+        press.index === index && press.mode === mode && press.track === track,
+    ),
+  );
+}
+
+function pressLivePad(index, input) {
+  if (livePresses.has(input)) return;
+  const press = { index, mode, track, started: performance.now() };
+  livePresses.set(input, press);
+  pressPad(index, press);
+  press.track = track;
+  paintLivePress(index);
+}
+
+function releaseLivePad(input, cancelled = false) {
+  const press = livePresses.get(input);
+  if (!press) return;
+  livePresses.delete(input);
+  press.cancelled = cancelled;
+  press.duration = Math.max(0.015, (performance.now() - press.started) / 1000);
+  press.releaseVoice?.();
+  paintLivePress(press.index);
+  return press;
+}
+
+function releaseLivePads() {
+  for (const input of livePresses.keys()) releaseLivePad(input, true);
+}
+
 for (let index = 0; index < 32; index++) {
   if (index % 8 === 0) {
     const row = document.createElement("div");
@@ -1990,7 +2031,11 @@ for (let index = 0; index < 32; index++) {
     pad.dataset.pointer = event.pointerType;
     if (event.button !== 0) return;
     commitPending();
-    if (pad.dataset.direct) return pressPad(index);
+    if (pad.dataset.direct) {
+      pad.setPointerCapture(event.pointerId);
+      pressLivePad(index, event.pointerId);
+      return;
+    }
     if (!event.isPrimary && event.pointerType === "touch") {
       event.preventDefault();
       pad.click();
@@ -2008,6 +2053,9 @@ for (let index = 0; index < 32; index++) {
     pending = { ...target, pointer: event.pointerId };
     pending.timer = setTimeout(commitPending, 400);
   });
+  pad.addEventListener("lostpointercapture", (event) => {
+    releaseLivePad(event.pointerId, true);
+  });
   pad.addEventListener("contextmenu", (event) => {
     event.preventDefault();
     if (pad.dataset.pointer === "touch") return;
@@ -2021,6 +2069,8 @@ for (let index = 0; index < 32; index++) {
 for (const type of ["pointerup", "pointercancel"]) {
   document.addEventListener(type, (event) => {
     endControlHold(event.pointerId);
+    const press = releaseLivePad(event.pointerId, type === "pointercancel");
+    if (press) pads[press.index].dataset.skip = "yes";
     // The click for this release has fired by the time this runs.
     setTimeout(() => pads.forEach((pad) => delete pad.dataset.skip));
     if (pending?.pointer === event.pointerId) {
@@ -2053,6 +2103,7 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.key === "Escape") {
     if (choosingScenes) toggleChain();
+    releaseLivePads();
     release();
     cancelSave();
   }
@@ -2121,14 +2172,16 @@ document.addEventListener("keydown", (event) => {
     !pads[playable].disabled &&
     (mode === "Note" || mode === "Expanded")
   ) {
-    run(() => pressPad(playable));
+    run(() => pressLivePad(playable, event.code));
   }
 });
 document.addEventListener("keyup", (event) => {
+  releaseLivePad(event.code);
   if (event.key === "Shift" && shiftKeys.delete(event.code)) updateShift();
 });
 function releaseInputs() {
   for (const pointer of controlHolds.keys()) endControlHold(pointer);
+  releaseLivePads();
   shiftKeys.clear();
   updateShift();
   release();
@@ -2147,6 +2200,7 @@ function paintPad(
 ) {
   const pad = pads[index];
   pad.className = `pad ${style}`;
+  paintLivePress(index);
   pad.firstElementChild.textContent = text;
   pad.title = label;
   pad.setAttribute("aria-label", label);
@@ -2192,8 +2246,6 @@ function render() {
   holdButton.disabled = !stepModes.has(mode) || clearing || copying;
   holdButton.setAttribute("aria-pressed", stepModes.has(mode) && holding);
   projectToolsButton.hidden = mode !== "Projects";
-  latchShiftButton.hidden = mode === "Setup" || stickyShiftEnabled;
-  latchShiftButton.setAttribute("aria-pressed", stickyShift);
   cancelSaveButton.hidden = !pendingSave;
   syncToolButtons();
   setActive("Projects", mode === "Projects" || mode === "Packs");
