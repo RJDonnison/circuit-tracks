@@ -46,12 +46,13 @@ export class Mix {
       const pan = context.createStereoPanner();
       const delay = context.createGain();
       const room = context.createGain();
-      input.connect(volume).connect(mute).connect(duck).connect(pan);
+      input.connect(mute).connect(volume).connect(duck).connect(pan);
       pan.connect(output);
       pan.connect(delay).connect(this.delay);
       pan.connect(room).connect(this.room);
       return {
         input,
+        live: volume,
         mute: mute.gain,
         duck,
         parameters: {

@@ -130,7 +130,7 @@ const colors = [
 const modes = {
   Note: "Steps above, notes or samples below. Use Hold pad to keep a step or sample selected while editing.",
   Mixer:
-    "Top row mutes. Use ▼ for levels (0–127) or ▲ for pan. Drag a dial, or click its top or bottom to adjust.",
+    "Top row mutes playback. Use ▼ for pan or ▲ for levels (0–127). Drag a dial, or click its top or bottom to adjust.",
   FX: "Choose a delay or reverb. The knobs then set each track's send to it.",
   Sidechain:
     "Top pads 5–8 pick the trigger drum. Lower rows set each track's amount. ▼ ▲ switch Synth and MIDI.",
@@ -413,12 +413,14 @@ function triggerStep(
   time,
   duration,
   tieLength,
-  random = Math.random,
+  { random = Math.random, manual = false } = {},
 ) {
-  for (const [key, value] of Object.entries(step.mix ?? {}))
-    engine.mix.setParameter(index, key, value, time);
-  if (mixer[index].muted || !step.notes.length || random() >= step.probability)
-    return;
+  if (!manual) {
+    if (mixer[index].muted) return;
+    for (const [key, value] of Object.entries(step.mix ?? {}))
+      engine.mix.setParameter(index, key, value, time);
+    if (!step.notes.length || random() >= step.probability) return;
+  }
   const settings = part.settings.map(
     (value, macro) => step.macros[macro] ?? value,
   );
@@ -445,7 +447,7 @@ function triggerStep(
       at,
       duration * (step.gate + tieLength),
       settings,
-      true,
+      !manual,
       step.velocity,
       part.patch ?? step.sample ?? part.preset,
     );
@@ -642,6 +644,7 @@ function chooseMode(next, page = 0) {
   dropHold();
   if (!tempoField.hidden) showTempo(false);
   mode = next;
+  if (next === "Sidechain" && track < 4) sidePage = Math.floor(track / 2);
   copySource = null;
   soundPage = page;
   if (next === "Projects") void refreshSlots();
@@ -821,6 +824,26 @@ function pressSample(sample) {
   render();
 }
 
+async function playMutedStep(index, step, rate) {
+  try {
+    const engine = await enableAudio();
+    triggerStep(
+      engine,
+      parts[index],
+      channels,
+      effects,
+      index,
+      step,
+      engine.context.currentTime + 0.004,
+      stepDuration(bpm, rate, 50, 0),
+      0,
+      { manual: true },
+    );
+  } catch {
+    report("Audio could not start. Tap the step to retry.");
+  }
+}
+
 function pressStep(index) {
   const stepIndex = index + stepPage * 16;
   const current = pattern();
@@ -845,6 +868,14 @@ function pressStep(index) {
       current.start = Math.min(current.start, stepIndex);
     }
     report(`Pattern range: ${current.start + 1}–${current.end + 1}.`);
+  } else if (
+    channels[track].muted &&
+    step.notes.length &&
+    !shifted &&
+    (mode === "Note" ||
+      (track >= 4 && (mode === "Velocity" || mode === "Gate")))
+  ) {
+    void playMutedStep(track, step, current.rate);
   } else if (mode === "Note" && !recording && !shifted) {
     if (step.notes.length) {
       step.notes = [];
@@ -1485,10 +1516,10 @@ function arrow(direction) {
     samplePage = wrap(samplePage, samplePageCount());
   else if (soundPageSize()) soundPage = wrap(soundPage, soundPageCount());
   else if (mode === "Mixer") {
-    mixPan = direction > 0;
+    mixPan = direction < 0;
     report(
       mixPan
-        ? "Channel pan: C is centre, L is left, R is right. Use ▼ for levels."
+        ? "Channel pan: C is centre, L is left, R is right. Use ▲ for levels."
         : modes.Mixer,
     );
   } else if (mode === "Sidechain") sidePage = direction > 0 ? 1 : 0;
@@ -2152,6 +2183,14 @@ function render() {
   setActive("Note", mode === "Note" || mode === "Expanded");
   setActive("Preset", mode === "Preset" || mode === "Sample Flip");
   setActive("Mixer", mode === "Mixer");
+  for (const [name, pan, label] of [
+    ["Octave down", true, "Channel pan"],
+    ["Octave up", false, "Channel levels"],
+  ]) {
+    const button = controls.get(name);
+    button.setAttribute("aria-label", mode === "Mixer" ? label : name);
+    button.classList.toggle("active", mode === "Mixer" && pan !== mixPan);
+  }
   setActive(
     "Effects",
     mode === "Setup"
@@ -2167,7 +2206,11 @@ function render() {
   );
   setActive("Patterns", mode === "Patterns" || viewLock);
   setActive("Play", playing);
-  setActive("Record", recording);
+  setActive("Record", shifted ? quantized : recording);
+  for (const name of ["Record", "Clear"])
+    controls
+      .get(name)
+      .classList.toggle("setup-toggle", shifted && mode !== "Setup");
   setActive("Shift", mode === "Setup" ? stickyShiftEnabled : shifted);
   controls.get("Shift").classList.toggle("setup-toggle", mode === "Setup");
   controls.get("Effects").classList.toggle("setup-toggle", mode === "Setup");
@@ -3264,7 +3307,7 @@ function renderArrangement(state, sections, lengths, tail = 0) {
             time,
             duration,
             tieLength,
-            random,
+            { random },
           );
           time += duration;
         }

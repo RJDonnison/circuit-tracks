@@ -26,7 +26,8 @@ export function makeKit(context, bank = 0, lazy = false) {
       ? Math.floor(family / 4) * 0.45 + layer * 0.3 - 0.5
       : Math.floor(family / 4) + bank * 0.7 + layer * 0.44;
     const tail =
-      [1, 0.73, 1.23, 1.07][layer] * [1, 0.86, 1.25, 0.94, 0.68, 1.5, 1.36][bank];
+      [1, 0.73, 1.23, 1.07][layer] *
+      [1, 0.86, 1.25, 0.94, 0.68, 1.5, 1.36][bank];
     const length = [0.46, 0.24, family === 6 ? 0.5 : 0.15, 0.29][type] * tail;
     const buffer = context.createBuffer(1, Math.ceil(rate * length), rate);
     const samples = buffer.getChannelData(0);
@@ -124,7 +125,6 @@ export class GrooveAudio {
       .connect(this.mix.compressor)
       .connect(this.output)
       .connect(context.destination);
-    this.channels = this.mix.channels.map((channel) => channel.input);
     this.selectPack(pack);
     const wave = (...harmonics) =>
       context.createPeriodicWave(
@@ -196,7 +196,7 @@ export class GrooveAudio {
     this.kit = makeKit(this.context, pack, true);
   }
 
-  voicePath(track, cutoff, resonance, type, drive) {
+  voicePath(cutoff, resonance, type, drive) {
     const context = this.context;
     const filter = context.createBiquadFilter();
     const level = context.createGain();
@@ -211,7 +211,6 @@ export class GrooveAudio {
       filter.connect(shaper).connect(level);
       nodes.push(shaper);
     } else filter.connect(level);
-    level.connect(this.channels[track]);
     return { filter, level, nodes };
   }
 
@@ -312,7 +311,6 @@ export class GrooveAudio {
     const context = this.context;
     const cutoff = 140 * 130 ** params.cutoff;
     const path = this.voicePath(
-      track,
       cutoff,
       params.resonance,
       patch.filter,
@@ -378,8 +376,10 @@ export class GrooveAudio {
       sources.push(noise);
     }
     const amp = context.createGain();
-    path.level.disconnect();
-    path.level.connect(amp).connect(this.channels[track]);
+    const channel = this.mix.channels[track];
+    path.level
+      .connect(amp)
+      .connect(fromTransport ? channel.input : channel.live);
     path.nodes.push(amp);
     if (params.motion > 0) {
       const lfo = context.createOscillator();
@@ -439,12 +439,13 @@ export class GrooveAudio {
     source.playbackRate.value = playbackRate;
     const lowpass = eq <= 0.5;
     const path = this.voicePath(
-      track,
       lowpass ? 150 * 130 ** (eq * 2) : 10 * (350 ** (eq * 2 - 1) - 1),
       resonance,
       lowpass ? "lowpass" : "highpass",
       drive,
     );
+    const channel = this.mix.channels[track];
+    path.level.connect(fromTransport ? channel.input : channel.live);
     path.offset = source.buffer.duration * start * 0.8;
     const length =
       ((source.buffer.duration - path.offset) / playbackRate) *
