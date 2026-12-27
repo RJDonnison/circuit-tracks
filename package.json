@@ -1,0 +1,13 @@
+{
+  "name": "groove",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:learn": "node tests/lessons.mjs",
+    "test:learn-ui": "node tests/learn-ui.mjs",
+    "make:videos": "node tools/make-videos.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.57.0"
+  }
+}
