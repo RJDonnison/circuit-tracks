@@ -54,6 +54,8 @@ import {
   Transport,
 } from "./sequencer.js";
 
+import { mountLearn } from "./learn/panel.js";
+
 const parts = newSession();
 const controls = new Map();
 const pads = [];
@@ -66,6 +68,7 @@ const toolPanels = [
   ...toolWorkspace.querySelectorAll(".workspace-tools > section"),
 ];
 const toolButtons = [
+  document.querySelector("#learn-tool"),
   document.querySelector("#sounds-tool"),
   document.querySelector("#help-tool"),
 ];
@@ -75,6 +78,7 @@ let toolOpener = null;
 let practice = null;
 let practiceListener;
 let switchingPractice = false;
+let learn;
 
 function syncToolButtons() {
   for (const button of toolButtons) {
@@ -96,10 +100,12 @@ function openTool(id, opener) {
   closeToolButton.hidden = !id;
   for (const panel of toolPanels) panel.hidden = panel.id !== id;
   syncToolButtons();
+  learn?.visible(id === "learn-tools");
   if (id) document.getElementById(id).querySelector("h2").focus();
 }
 
 function closeTool() {
+  if (activeTool === "learn-tools" && learn?.close()) return;
   const opener = toolOpener;
   openTool(null);
   opener?.focus();
@@ -281,6 +287,7 @@ let sceneChain = [];
 let choosingScenes = false;
 let firstScene = null;
 const holdButton = document.querySelector("#hold-pad");
+holdButton.dataset.control = "hold-pad";
 
 function toggleChain() {
   if (mode === "Patterns") return togglePadHold();
@@ -398,6 +405,8 @@ function selectScene(index) {
       }
     }
   } else if (scenes[index]) {
+    if (practice && transport?.timer && index !== (queuedScene ?? activeScene))
+      practice.performanceChanges++;
     sceneChain = [];
     queueScene(index);
     report(`Scene ${index + 1} ${transport?.timer ? "queued" : "loaded"}.`);
@@ -1069,6 +1078,7 @@ function pressPad(index, press) {
     render();
     void audition(track, 0, step.sample ?? part.preset);
   } else if (mode === "Mixer" && index < 8) {
+    if (practice && transport?.timer) practice.performanceChanges++;
     channels[index].muted = !channels[index].muted;
     audio?.mix.setMute(index, channels[index].muted);
     render();
@@ -1809,7 +1819,7 @@ const shiftControl = control(utility, "Shift", "Shift", () => {
     report(`Sticky Shift ${stickyShiftEnabled ? "on" : "off"}.`);
     return;
   }
-  if (!stickyShiftEnabled) {
+  if (!stickyShiftEnabled && !practice) {
     report("Hold Shift, or right-click Shift to latch it.");
     return;
   }
@@ -3749,13 +3759,20 @@ function preparePracticeSwitch() {
 }
 
 export const learnBoard = {
+  blank: () =>
+    structuredClone({
+      ...emptyProject(0),
+      samples: Array(customSampleCount).fill(null),
+    }),
   listen(callback) {
     practiceListener = callback;
   },
   state() {
+    if (!practice) return snapshot();
     return {
       ...snapshot(),
       playing: Boolean(transport?.timer),
+      recording,
       mode,
       track,
       heldStep: held?.kind === "step" ? held.step + 1 : null,
@@ -3763,6 +3780,7 @@ export const learnBoard = {
       activeScene,
       queuedScene,
       exported: Boolean(practice?.exported),
+      performanceChanges: practice.performanceChanges,
     };
   },
   async pause() {
@@ -3787,9 +3805,10 @@ export const learnBoard = {
       };
       switchingPractice = true;
       preparePracticeSwitch();
-      practice = { key: record, personal };
+      practice = { key: record, personal, performanceChanges: 0 };
       restoreProject({ ...project, slot: "0" });
       viewLock = false;
+      patternPage = 0;
       changeTrack(lane);
       chooseMode("Note");
       return true;
@@ -3830,6 +3849,8 @@ export const learnBoard = {
     }
   },
   save: () => saveRecovery(),
+  read: (key) => readProject(`learn:${key}`),
+  exportChain: (status) => exportWav("chain", status),
 };
 
 const exportButton = document.querySelector("#render-wav");
@@ -3839,9 +3860,11 @@ const exportBars = document.querySelector("#export-bars");
 exportChoice.addEventListener("change", () => {
   exportBars.disabled = exportChoice.value === "chain";
 });
-exportButton.addEventListener("click", async () => {
+exportButton.addEventListener("click", () => exportWav(exportChoice.value));
+
+async function exportWav(choice, status = exportStatus) {
+  if (exportButton.disabled) return;
   const practiceAtStart = practice;
-  const choice = exportChoice.value;
   if (choice !== "chain" && (!exportBars.reportValidity() || !exportBars.value))
     return;
   const state = snapshot();
@@ -3865,7 +3888,7 @@ exportButton.addEventListener("click", async () => {
     !sections.length ||
     lengths.reduce((total, length) => total + length, 0) > 180
   ) {
-    exportStatus.textContent = sections.length
+    status.textContent = sections.length
       ? choice === "chain"
         ? "Choose a shorter scene chain to export under three minutes."
         : "Reduce the number of bars to export under three minutes."
@@ -3875,7 +3898,7 @@ exportButton.addEventListener("click", async () => {
     return;
   }
   exportButton.disabled = true;
-  exportStatus.textContent = "Rendering stereo WAV…";
+  status.textContent = "Rendering stereo WAV…";
   try {
     const output = await renderArrangement(state, sections, lengths, 3);
     download(
@@ -3886,16 +3909,16 @@ exportButton.addEventListener("click", async () => {
       practice.exported = true;
       practiceChanged();
     }
-    exportStatus.textContent = "Stereo WAV download started.";
+    status.textContent = "Stereo WAV download started.";
   } catch {
-    exportStatus.textContent =
+    status.textContent =
       choice === "chain"
         ? "Could not render that arrangement. Try a shorter scene chain."
         : "Could not render that arrangement. Try fewer bars.";
   } finally {
     exportButton.disabled = false;
   }
-});
+}
 
 function renderArrangement(state, sections, lengths, tail = 0) {
   const rate = 44100;
@@ -4014,4 +4037,5 @@ if ("serviceWorker" in navigator) {
       offlineStatus.textContent = "Offline setup could not complete.";
     });
 }
+learn = mountLearn(learnBoard);
 render();

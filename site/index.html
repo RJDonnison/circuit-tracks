@@ -48,6 +48,12 @@
           <p id="capture-status" role="status"></p>
         </div>
         <div class="session-actions session-tools">
+          <button type="button" id="learn-tool" aria-controls="learn-tools" aria-expanded="false">
+            <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+              <path d="M10 5c-2-1.5-5-2-8-1v12c3-1 6-.5 8 1 2-1.5 5-2 8-1V4c-3-1-6-.5-8 1Zm0 0v12"/>
+            </svg>
+            Learn
+          </button>
           <button type="button" id="hold-pad" aria-pressed="false" disabled>
             Hold pad
           </button>
@@ -106,6 +112,7 @@
       </header>
       <div class="workspace-grid">
         <div class="board-area">
+          <section id="learn-watch" aria-label="Lesson video" hidden></section>
           <figure>
             <div class="instrument" data-direction="readout" tabindex="-1">
               <div class="nameplate">
@@ -184,6 +191,11 @@
                 </svg>
               </button>
             </div>
+            <section class="tool-panel learn-tools" id="learn-tools" aria-labelledby="learn-heading" hidden>
+              <h2 id="learn-heading" tabindex="-1">Learn</h2>
+              <div class="tool-body" id="learn-content"></div>
+              <p class="panel-note" id="learn-status" role="status"></p>
+            </section>
             <section
               class="tool-panel sound-tools"
               id="pack-tools"
