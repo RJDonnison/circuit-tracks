@@ -13,6 +13,28 @@ as the app does today, with no new runtime dependencies.
 | Song | Tool panel | Part tracker, rule list, optional ideas |
 | Phone | Below the board | The practice card |
 
+These are mock-ups over screenshots of the current board, not working screens.
+
+### Lesson list
+
+![Lesson list beside the board, with tabs for basics, melodies and songs](learn-designs/lesson-list.png)
+
+### Watch
+
+![Lesson video with captions and playback controls](learn-designs/watch.png)
+
+### Practise
+
+![Board with the next two steps highlighted beside the instruction card](learn-designs/practise.png)
+
+### Song
+
+![House song lesson with the part tracker, rules and ideas](learn-designs/song.png)
+
+### Phone
+
+<img src="learn-designs/phone.png" alt="Practice card below the board on a phone" width="390">
+
 On a 390 px phone the pads are about 31 px wide, below the 44 px touch target.
 Try the first lesson on a real phone; landscape may need to be suggested.
 
