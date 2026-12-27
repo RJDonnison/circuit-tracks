@@ -250,6 +250,7 @@ export const writeRecovery = (project, slot) =>
 
 const maxSongCode = 16_000;
 const maxSongBytes = 2_000_000;
+export const listenHash = "#listen=v1.";
 
 export async function encodeSong({ slot, players, ...project }) {
   if (players?.some(({ clip }) => clip))
