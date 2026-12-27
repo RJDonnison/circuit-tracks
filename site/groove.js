@@ -1895,6 +1895,8 @@ function updateShortcutLabels() {
   for (const [name, keys] of [
     ["Play", "Space P"],
     ["Record", "R"],
+    ["Octave up", "PageUp"],
+    ["Octave down", "PageDown"],
     ...tracks.map((name, index) => [name, String(index + 1)]),
   ]) {
     const key = controls.get(name);
@@ -2108,6 +2110,8 @@ document.addEventListener("keydown", (event) => {
   if (mode === "Setup") return;
   if (key === "r" || key === "R") return run(recordAction);
   if (event.shiftKey) return;
+  if (key === "PageUp") return run(() => arrow(1));
+  if (key === "PageDown") return run(() => arrow(-1));
   if (/^[1-8]$/.test(key)) return run(() => changeTrack(Number(key) - 1));
 
   const note = key.length === 1 ? noteKeys.indexOf(key.toLowerCase()) : -1;
