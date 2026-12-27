@@ -431,7 +431,7 @@ html:has(.session-bar [data-state]:not([data-state="idle"])) { scroll-padding-to
 #help-tools label { justify-self: start; }
 .shortcut-list {
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
   margin: 0;
   gap: .45rem .85rem;
   font-size: .875rem;
