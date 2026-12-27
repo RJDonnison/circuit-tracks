@@ -86,7 +86,7 @@ const giveSections = (project) => {
     section([0]),
     section([]),
     section([]),
-    section([4, 5]),
+    section([4, 5], 4),
     null,
     section([], 4),
     section([], 4),
@@ -102,7 +102,7 @@ const giveSections = (project) => {
 const withSections = (project) => {
   giveSections(variedTake(project));
   project.scenes[0] = section([0, 5]);
-  project.scenes[6] = section([4, 5]);
+  project.scenes[6] = section([4, 5], 4);
   return project;
 };
 const withMovement = (project) => {
