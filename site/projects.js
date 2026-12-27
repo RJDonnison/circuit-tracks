@@ -207,7 +207,8 @@ async function access(key, value, { slot, clear = false } = {}) {
       value === undefined ? store.get(key) : store.put(value, key);
     if (clear) store.delete(slot);
     else if (slot) store.put(value, slot);
-    const colorKey = slot ?? (key === "recovery" ? null : key);
+    const colorKey =
+      slot ?? (/^(?:pack-\d+-)?slot-\d+$/.test(key) ? key : null);
     if (colorKey && (clear || value?.color !== undefined)) {
       const colors = store.get("slot-colors");
       colors.onsuccess = () => {

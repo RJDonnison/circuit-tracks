@@ -72,6 +72,9 @@ const toolButtons = [
 const closeToolButton = document.querySelector("#close-tool");
 let activeTool = null;
 let toolOpener = null;
+let practice = null;
+let practiceListener;
+let switchingPractice = false;
 
 function syncToolButtons() {
   for (const button of toolButtons) {
@@ -1230,6 +1233,7 @@ function control(container, name, label, action, secondary = "") {
   button.type = "button";
   button.tabIndex = -1;
   button.className = "key";
+  button.dataset.control = name.toLowerCase().replaceAll(" ", "-");
   button.textContent = label;
   if (name !== label && !secondary) button.setAttribute("aria-label", name);
   if (secondary) {
@@ -1306,6 +1310,7 @@ for (const [index, label] of [
   dial.className = "dial";
   const input = document.createElement("input");
   input.type = "range";
+  input.dataset.control = `dial:${index}`;
   input.tabIndex = -1;
   input.min = "0";
   input.max = "1";
@@ -2205,6 +2210,7 @@ for (const type of ["pointerup", "pointercancel"]) {
 document.addEventListener("keydown", (event) => {
   if (event.target.closest("dialog")) return;
   if (
+    !practice &&
     event.target.closest(".instrument button") &&
     (event.key === "Enter" ||
       (event.key === " " && !performanceShortcuts.checked))
@@ -2254,6 +2260,7 @@ document.addEventListener("keydown", (event) => {
   const { key } = event;
   const button = target.closest("button");
   if (button && !button.closest(".instrument")) return;
+  if (practice && button && (key === " " || key === "Enter")) return;
   const run = (action) => {
     event.preventDefault();
     if (!event.repeat) action();
@@ -2474,9 +2481,27 @@ function render() {
   document.querySelector("#readout-view").textContent =
     `${tracks[track]} / ${context} · P${slots[track] + 1}`;
   renderProjectStatus();
+  for (const control of ["Save", "Projects"]) {
+    controls.get(control).disabled = Boolean(practice);
+  }
+  for (const element of practiceRestricted)
+    element.disabled = Boolean(practice);
+  for (const element of practiceKeyboard) element.tabIndex = practice ? 0 : -1;
   encoders.forEach((_, index) => renderKnob(index));
   for (let index = 0; index < 32; index++) {
     const pad = pads[index];
+    pad.dataset.control =
+      mode === "Patterns"
+        ? `pattern:${(index % 8) + 1}:${patternPage * 4 + Math.floor(index / 8) + 1}`
+        : mode === "Mixer" && index < 8
+          ? `mute:${index + 1}`
+          : mode === "Mixer" && index >= 16
+            ? `scene:${index - 15}`
+            : stepModes.has(mode) && index < 16
+              ? `step:${stepPage * 16 + index + 1}`
+              : mode === "Note" && track < 4 && keyboardNote(index) !== null
+                ? `note:${keyboardNote(index)}`
+                : `${mode.toLowerCase().replaceAll(" ", "-")}:${index + 1}`;
     if (mode === "Tempo") {
       const column = index % 8;
       const place = column < 2 ? 100 : column < 5 ? 10 : 1;
@@ -2731,6 +2756,7 @@ function render() {
     )
       pad.classList.add("held");
   }
+  practiceChanged();
 }
 
 function paintStepValue(index, step, current) {
@@ -2964,9 +2990,11 @@ let projectAutosave = {};
 
 function renderProjectStatus() {
   const status = projectAutosave.status ?? "Auto-save";
-  const label = currentProject
-    ? `Project ${String(currentProject).padStart(2, "0")} · ${status}`
-    : "Draft · Pick a slot to save";
+  const label = practice
+    ? "Learn · Practice project"
+    : currentProject
+      ? `Project ${String(currentProject).padStart(2, "0")} · ${status}`
+      : "Draft · Pick a slot to save";
   if (projectReadout.textContent !== label) projectReadout.textContent = label;
   projectReadout.dataset.state = status;
 }
@@ -3028,7 +3056,7 @@ function selectPack(index) {
 }
 
 function changePack(nextPack) {
-  if (projectBusy || nextPack === pack) return;
+  if (practice || projectBusy || nextPack === pack) return;
   demoStatus.textContent = "";
   if (captureBlocksChange((message) => (packStatus.textContent = message)))
     return;
@@ -3045,7 +3073,7 @@ function changePack(nextPack) {
 }
 
 async function loadDemo(demo) {
-  if (projectBusy) return;
+  if (practice || projectBusy) return;
   const status = (message) => (demoStatus.textContent = message);
   packStatus.textContent = "";
   projectBusy = true;
@@ -3181,7 +3209,7 @@ function cancelSave() {
 }
 
 async function saveSlot(slot = currentProject) {
-  if (projectBusy) return;
+  if (practice || projectBusy) return;
   if (!pendingSave) {
     clearSaveFlash();
     pendingSave = true;
@@ -3297,6 +3325,7 @@ function showShareDialog(heading, message) {
 }
 
 document.querySelector("#share-song").addEventListener("click", async () => {
+  if (practice) return;
   showShareDialog("Share song", "Making a link…");
   const request = encodeSong(snapshot());
   shareRequest = request;
@@ -3333,7 +3362,7 @@ copySong.addEventListener("click", async () => {
 
 async function openSharedSong() {
   const hash = location.hash;
-  if (projectBusy || !hash.startsWith("#song=")) return;
+  if (practice || projectBusy || !hash.startsWith("#song=")) return;
   projectBusy = true;
   try {
     if (!hash.startsWith(songHash)) throw new Error("Unknown link format.");
@@ -3384,7 +3413,7 @@ async function openSharedSong() {
 }
 
 async function pressSlot(slot) {
-  if (projectBusy) return;
+  if (practice || projectBusy) return;
   if (pendingSave) return saveSlot(slot);
   if (clearing) {
     const key = slotKey(slot);
@@ -3462,7 +3491,7 @@ document.querySelector("#restore-button").addEventListener("click", () => {
 restoreFile.addEventListener("change", async (event) => {
   const file = event.target.files[0];
   event.target.value = "";
-  if (!file || projectBusy) return;
+  if (!file || practice || projectBusy) return;
   projectBusy = true;
   try {
     const project = await readBackup(file);
@@ -3551,10 +3580,19 @@ function recoveryState(project) {
 }
 
 async function saveRecovery(autosave = false) {
+  if (switchingPractice) return false;
   const session = projectAutosave;
   if (session.deleting) return false;
   clearTimeout(recoveryTimer);
   recoveryTimer = undefined;
+  if (practice) {
+    try {
+      await writeProject(practice.key, snapshot());
+      return true;
+    } catch {
+      return false;
+    }
+  }
   rememberProject();
   const project = snapshot();
   const state = recoveryState(project);
@@ -3613,6 +3651,8 @@ async function saveRecovery(autosave = false) {
 }
 
 function recoverSoon(event) {
+  if (switchingPractice) return;
+  practiceChanged();
   if (event?.type === "input") {
     clearTimeout(recoveryTimer);
     recoveryTimer = setTimeout(() => void saveRecovery(true), 120);
@@ -3687,6 +3727,111 @@ window.addEventListener(
   () => void recoveryReady.then(openSharedSong),
 );
 
+const practiceRestricted = document.querySelectorAll(
+  "#share-song, #backup, #restore-button, #sound-packs button, #sound-demos button",
+);
+const practiceKeyboard = document.querySelectorAll(
+  ".instrument button, .instrument input",
+);
+
+function practiceChanged() {
+  if (practice && !switchingPractice) practiceListener?.();
+}
+
+function preparePracticeSwitch() {
+  releaseInputs();
+  stickyShift = false;
+  updateShift();
+  if (recording) toggleRecord();
+  transport?.stop();
+  if (transport) transport.paused = [];
+  clearSaveFlash();
+}
+
+export const learnBoard = {
+  listen(callback) {
+    practiceListener = callback;
+  },
+  state() {
+    return {
+      ...snapshot(),
+      playing: Boolean(transport?.timer),
+      mode,
+      track,
+      heldStep: held?.kind === "step" ? held.step + 1 : null,
+      shifted,
+      activeScene,
+      queuedScene,
+      exported: Boolean(practice?.exported),
+    };
+  },
+  async pause() {
+    if (capture.busy || starting || projectBusy) return false;
+    if (transport?.timer) await play();
+    return true;
+  },
+  async start(key, initial, { track: lane = 4, reset = false } = {}) {
+    await recoveryReady;
+    if (capture.busy || starting || projectBusy) return false;
+    projectBusy = true;
+    main.inert = true;
+    try {
+      const record = `learn:${key}`;
+      const project = (reset ? null : await readProject(record)) ?? initial;
+      if (!(await saveRecovery(true))) return false;
+      const personal = practice?.personal ?? {
+        project: snapshot(),
+        track,
+        mode,
+        viewLock,
+      };
+      switchingPractice = true;
+      preparePracticeSwitch();
+      practice = { key: record, personal };
+      restoreProject({ ...project, slot: "0" });
+      viewLock = false;
+      changeTrack(lane);
+      chooseMode("Note");
+      return true;
+    } catch {
+      return false;
+    } finally {
+      switchingPractice = false;
+      main.inert = false;
+      projectBusy = false;
+    }
+  },
+  async exit() {
+    if (!practice) return true;
+    if (capture.busy || starting || projectBusy) return false;
+    projectBusy = true;
+    main.inert = true;
+    try {
+      if (!(await saveRecovery())) return false;
+      const {
+        project,
+        track: lane,
+        mode: view,
+        viewLock: locked,
+      } = practice.personal;
+      switchingPractice = true;
+      preparePracticeSwitch();
+      restoreProject(project);
+      practice = null;
+      viewLock = locked;
+      changeTrack(lane);
+      chooseMode(view === "Setup" ? "Note" : view);
+      return true;
+    } finally {
+      switchingPractice = false;
+      main.inert = false;
+      projectBusy = false;
+      if (!practice) void openSharedSong();
+    }
+  },
+  save: () => saveRecovery(),
+};
+
 const exportButton = document.querySelector("#render-wav");
 const exportStatus = document.querySelector("#export-status");
 const exportChoice = document.querySelector("#export-arrangement");
@@ -3695,6 +3840,7 @@ exportChoice.addEventListener("change", () => {
   exportBars.disabled = exportChoice.value === "chain";
 });
 exportButton.addEventListener("click", async () => {
+  const practiceAtStart = practice;
   const choice = exportChoice.value;
   if (choice !== "chain" && (!exportBars.reportValidity() || !exportBars.value))
     return;
@@ -3736,6 +3882,10 @@ exportButton.addEventListener("click", async () => {
       "groove-arrangement.wav",
       wav(output, Number(document.querySelector("#export-bits").value)),
     );
+    if (practice && practice === practiceAtStart && choice === "chain") {
+      practice.exported = true;
+      practiceChanged();
+    }
     exportStatus.textContent = "Stereo WAV download started.";
   } catch {
     exportStatus.textContent =
