@@ -48,85 +48,104 @@ try {
 
   const listener = await context.newPage();
   listener.on("pageerror", (error) => errors.push(error.message));
+  await listener.addInitScript(() => {
+    const createBufferSource = AudioContext.prototype.createBufferSource;
+    window.playbackSources = [];
+    AudioContext.prototype.createBufferSource = function () {
+      const source = createBufferSource.call(this);
+      window.playbackSources.push(source);
+      return source;
+    };
+  });
   const requests = [];
   listener.on("request", (request) =>
     requests.push(new URL(request.url()).pathname),
   );
   await context.setOffline(true);
   await listener.goto(listenUrl);
-  const audio = listener.locator("audio");
   const position = listener.getByRole("slider", { name: "Song position" });
   const play = listener.getByRole("button", { name: "Play", exact: true });
   const loop = listener.getByRole("button", { name: "Loop", exact: true });
   const stop = listener.getByRole("button", { name: "Stop", exact: true });
+  const readPosition = async () => Number(await position.inputValue());
   await listener.locator("#listen-play:enabled").waitFor();
   assert.equal(await listener.locator(".workspace").isVisible(), false);
   assert(!requests.includes("/groove.js"));
   assert.equal(await listener.getByText("113 BPM · Scene chain").count(), 1);
-  assert(await audio.evaluate((element) => element.paused));
-  assert(
-    await audio.evaluate(async (element) => {
-      const wav = await fetch(element.src).then((response) =>
-        response.arrayBuffer(),
-      );
-      return new Int16Array(wav, 44, 44100).some(
-        (sample) => Math.abs(sample) > 100,
-      );
-    }),
-  );
+  assert(await play.isEnabled());
 
   await position.press("End");
   await position.press("ArrowLeft");
-  assert(await audio.evaluate((element) => element.currentTime > 1));
+  assert((await readPosition()) > 1);
   await position.press("Home");
   await play.tap();
   await listener.waitForFunction(
-    () => document.querySelector("audio").currentTime > 0.1,
+    () => document.querySelector("#listen-position").valueAsNumber > 0.1,
+  );
+  assert(
+    await listener.evaluate(() =>
+      window.playbackSources
+        .at(-1)
+        .buffer.getChannelData(0)
+        .subarray(0, 22050)
+        .some((sample) => Math.abs(sample) > 0.003),
+    ),
   );
   await listener.getByRole("button", { name: "Pause", exact: true }).tap();
-  assert(await audio.evaluate((element) => element.paused));
+  assert(await play.isEnabled());
   await stop.tap();
-  assert.equal(await audio.evaluate((element) => element.currentTime), 0);
+  assert.equal(await readPosition(), 0);
   const scrubber = await position.boundingBox();
   await position.tap({
     position: { x: scrubber.width / 2, y: scrubber.height / 2 },
   });
-  assert(await audio.evaluate((element) => element.currentTime > 1));
+  assert((await readPosition()) > 1);
 
   assert.equal(await loop.getAttribute("aria-pressed"), "false");
   await loop.press("Space");
   assert.equal(await loop.getAttribute("aria-pressed"), "true");
-  await audio.evaluate(
-    (element) => (element.currentTime = element.duration - 0.2),
+  await position.evaluate((element) => {
+    element.value = Number(element.max) - 0.4;
+    element.dispatchEvent(new Event("input"));
+  });
+  const sourceCount = await listener.evaluate(
+    () => window.playbackSources.length,
   );
   await play.tap();
   await listener.waitForFunction(() => {
-    const audio = document.querySelector("audio");
-    return !audio.paused && audio.currentTime > 0 && audio.currentTime < 1;
+    const time = document.querySelector("#listen-position").valueAsNumber;
+    return time > 0 && time < 1;
   });
-  await stop.tap();
-  assert(
-    await audio.evaluate(
-      (element) => element.paused && element.currentTime === 0,
-    ),
+  assert.deepEqual(
+    await listener.evaluate(() => [
+      window.playbackSources.length,
+      window.playbackSources.at(-1).loop,
+    ]),
+    [sourceCount + 1, true],
   );
-  assert.equal(await loop.getAttribute("aria-pressed"), "true");
+  assert(
+    await listener
+      .getByRole("button", { name: "Pause", exact: true })
+      .isEnabled(),
+  );
   await loop.tap();
   assert.equal(await loop.getAttribute("aria-pressed"), "false");
-  await audio.evaluate(
-    (element) => (element.currentTime = element.duration - 0.2),
+  assert.equal(
+    await listener.evaluate(() => window.playbackSources.at(-1).loop),
+    false,
   );
-  await play.tap();
-  await listener.waitForFunction(() => {
-    const audio = document.querySelector("audio");
-    return audio.paused && audio.currentTime === 0;
+  await position.evaluate((element) => {
+    element.value = Number(element.max) - 0.2;
+    element.dispatchEvent(new Event("input"));
   });
+  await play.waitFor();
+  assert.equal(await readPosition(), 0);
 
   const patternCode = await encodeSong({ ...song, sceneChain: [] });
   await listener.goto(`${url}?listen#listen=v1.${patternCode}`);
   await listener.getByText("113 BPM · Current patterns").waitFor();
   await listener.locator("#listen-play:enabled").waitFor();
-  assert(await audio.evaluate((element) => element.duration < 6));
+  assert(Number(await position.getAttribute("max")) < 6);
 
   await listener.goto(`${url}?listen#listen=v1.invalid`);
   await listener
@@ -157,7 +176,7 @@ try {
     "113 BPM · Current patterns",
   );
   const expectedDuration = (3 * 16 * 15) / song.bpm;
-  const duration = await audio.evaluate((element) => element.duration);
+  const duration = Number(await position.getAttribute("max"));
   assert(Math.abs(duration - expectedDuration) < 0.01);
   const shared = await decodeSong(
     new URL(patternEditUrl).hash.slice("#song=v1.".length),
